@@ -496,9 +496,8 @@ export async function launchProfile(inputProfile, opts = {}) {
 
     const applyOverrides = async (sessionId) => {
       // Only call Emulation.setUserAgentOverride when UA/brand/OS actually needs
-      // overriding, and NEVER pass `acceptLanguage` here (it shifts Accept-Language
-      // before Accept/Sec-Fetch-* in HTTP headers, triggering WAF 403/CAPTCHA).
-      // Accept-Language is already set natively via Default/Preferences.
+      // overriding (e.g. headless or portable Chromium kernel where sec-ch-ua
+      // would otherwise advertise Chromium instead of Google Chrome).
       if (cfg.ua.mode === 'custom') {
         const params = {
           userAgent: cfg.ua.ua,
