@@ -191,7 +191,8 @@
     /* ignore */
   }
 
-  // User-Agent Client Hints
+  // User-Agent Client Hints — only patch in JS when CDP userAgentMetadata is
+  // not already in effect (e.g. inside detached workers).
   try {
     const UAD = W.NavigatorUAData;
     const uad = navigator.userAgentData;
@@ -202,14 +203,17 @@
         (UA.fullVersionList || UA.brands).map((b) => ({ brand: b.brand, version: String(b.version) }))
       );
 
-      if (JSON.stringify(uad.brands) !== JSON.stringify(brands)) {
+      const brandsDiffer = JSON.stringify(uad.brands) !== JSON.stringify(brands);
+      if (brandsDiffer) {
         replaceGetter(proto, 'brands', () => brands);
       }
       if (uad.mobile !== UA.mobile) replaceGetter(proto, 'mobile', () => UA.mobile);
       if (uad.platform !== UA.platformName) replaceGetter(proto, 'platform', () => UA.platformName);
 
+      // Only wrap getHighEntropyValues if CDP userAgentMetadata didn't already
+      // populate brands natively.
       const origHighEntropy = proto.getHighEntropyValues;
-      if (typeof origHighEntropy === 'function') {
+      if (brandsDiffer && typeof origHighEntropy === 'function') {
         const extras = {
           platform: UA.platformName,
           platformVersion: UA.platformVersion,
@@ -232,6 +236,99 @@
           });
         };
         replaceMethod(proto, 'getHighEntropyValues', impl, 'getHighEntropyValues');
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Proprietary media codecs (H.264 / AAC) parity for Chromium kernels
+   *
+   * Open-source Chromium snapshot kernels (150-156) are compiled without
+   * proprietary H.264 (avc1) & AAC (mp4a) codecs, whereas Google Chrome
+   * always reports "probably" / true. WAFs like Qrator (`cpt` payload key)
+   * cross-check `Google Chrome` in Sec-CH-UA against `canPlayType` and
+   * `MediaSource.isTypeSupported`, returning 403 when H.264/AAC are empty.
+   * ------------------------------------------------------------------ */
+
+  try {
+    const HME = W.HTMLMediaElement && HTMLMediaElement.prototype;
+    if (HME && typeof HME.canPlayType === 'function') {
+      const testVid = HAS_DOCUMENT ? document.createElement('video') : null;
+      const lacksH264 = testVid && HME.canPlayType.call(testVid, 'video/mp4; codecs="avc1.42E01E"') === '';
+      if (lacksH264) {
+        const origCanPlay = HME.canPlayType;
+        const classifyProprietary = (mime) => {
+          const s = String(mime ?? '').trim().toLowerCase();
+          if (!s) return null;
+          const hasCodecs = /;\s*codecs\s*=/.test(s);
+          if (/^(?:video|audio)\/(?:mp4|x-m4v|x-m4a|m4a)\b/.test(s)) {
+            if (!hasCodecs) return 'maybe';
+            if (/\b(?:avc1|avc3|mp4a)\b/.test(s)) return 'probably';
+          }
+          if (/^audio\/(?:aac|aacp|3gpp|3gpp2)\b/.test(s)) {
+            return 'probably';
+          }
+          return null;
+        };
+
+        replaceMethod(
+          HME,
+          'canPlayType',
+          function canPlayType(type) {
+            const nativeAns = origCanPlay.apply(this, arguments);
+            if (nativeAns) return nativeAns;
+            return classifyProprietary(type) ?? nativeAns;
+          },
+          'canPlayType'
+        );
+
+        const MS = W.MediaSource;
+        if (MS && typeof MS.isTypeSupported === 'function') {
+          const origIsSupported = MS.isTypeSupported;
+          replaceMethod(
+            MS,
+            'isTypeSupported',
+            function isTypeSupported(type) {
+              const nativeAns = origIsSupported.apply(this, arguments);
+              if (nativeAns) return true;
+              const s = String(type ?? '').trim().toLowerCase();
+              if (/^(?:video|audio)\/mp4\s*;\s*codecs\s*=.*\b(?:avc1|avc3|mp4a)\b/.test(s)) return true;
+              if (/^audio\/aac\b/.test(s)) return true;
+              return false;
+            },
+            'isTypeSupported'
+          );
+        }
+
+        const MC = W.MediaCapabilities && MediaCapabilities.prototype;
+        if (MC && typeof MC.decodingInfo === 'function') {
+          const origDecoding = MC.decodingInfo;
+          replaceMethod(
+            MC,
+            'decodingInfo',
+            function decodingInfo(config) {
+              return origDecoding.apply(this, arguments).then((res) => {
+                try {
+                  const vCt = String(config?.video?.contentType || '').toLowerCase();
+                  const aCt = String(config?.audio?.contentType || '').toLowerCase();
+                  if (
+                    res &&
+                    !res.supported &&
+                    (/\b(?:avc1|avc3|mp4a)\b/.test(vCt) || /\b(?:mp4a|aac)\b/.test(aCt))
+                  ) {
+                    return Object.assign({}, res, { supported: true, smooth: true, powerEfficient: true });
+                  }
+                } catch {
+                  /* ignore */
+                }
+                return res;
+              });
+            },
+            'decodingInfo'
+          );
+        }
       }
     }
   } catch {

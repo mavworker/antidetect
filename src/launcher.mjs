@@ -502,6 +502,7 @@ export async function launchProfile(inputProfile, opts = {}) {
       if (cfg.ua.mode === 'custom') {
         const params = {
           userAgent: cfg.ua.ua,
+          acceptLanguage: cfg.languages.join(','),
           platform: cfg.ua.platform,
           userAgentMetadata: {
             brands: cfg.ua.brands.map((b) => ({ brand: b.brand, version: String(b.version) })),

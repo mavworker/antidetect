@@ -323,10 +323,16 @@ const CHROME_STABLE_BUILDS = {
  */
 export function resolveChromeVersion(requested, nativeVersion, seed = 0) {
   const nativeFull = String(nativeVersion ?? '0.0.0.0');
-  const [natMajor, , natBranch] = nativeFull.split('.').map(Number);
+  const [natMajor, , natBranch, natPatch] = nativeFull.split('.').map(Number);
+  // Chromium snapshot builds have patch ".0" (e.g. 155.0.8059.0), which no
+  // real Google Chrome Stable release ever ships with. Replace ".0" with the
+  // real stable build number for that major.
+  const effectiveNativeFull =
+    natPatch === 0 && CHROME_STABLE_BUILDS[natMajor] ? CHROME_STABLE_BUILDS[natMajor] : nativeFull;
+  const patchWasZero = effectiveNativeFull !== nativeFull;
 
   if (requested === undefined || requested === null || requested === '' || requested === 'auto') {
-    return { major: natMajor, full: nativeFull, spoofed: false };
+    return { major: natMajor, full: effectiveNativeFull, spoofed: patchWasZero };
   }
 
   const raw = String(requested).trim();
@@ -337,7 +343,7 @@ export function resolveChromeVersion(requested, nativeVersion, seed = 0) {
   if (/^\d+$/.test(raw)) {
     const major = Number(raw);
     if (major < 100 || major > 200) throw new Error(`неправдоподобная версия Chrome: ${major}`);
-    if (major === natMajor) return { major, full: nativeFull, spoofed: false };
+    if (major === natMajor) return { major, full: effectiveNativeFull, spoofed: patchWasZero };
     const known = CHROME_STABLE_BUILDS[major];
     if (known) return { major, full: known, spoofed: true };
     const branch = Math.max(1000, Math.round((natBranch || 7000) - ((natMajor || 157) - major) * 62));
@@ -345,7 +351,7 @@ export function resolveChromeVersion(requested, nativeVersion, seed = 0) {
     const full = `${major}.0.${branch}.${patch}`;
     return { major, full, spoofed: true };
   }
-  throw new Error(`не понимаю версию Chrome: "${requested}" (ожидается 152 или 152.0.7669.112)`);
+  throw new Error(`не понимаю версию Chrome: "${requested}" (ожидается 152 или 152.0.7977.82)`);
 }
 
 /**
@@ -424,7 +430,7 @@ export function materialize(profile, native) {
       brands,
       fullVersionList,
       fullVersion: version.spoofed || custom ? version.full : (native.version ?? version.full),
-      platformVersion: custom || !native.platformVersion ? pick(rng, PLATFORM_VERSIONS[os]) : native.platformVersion,
+      platformVersion: native.platformVersion || pick(rng, PLATFORM_VERSIONS[os]),
       platformName: UA_PLATFORM_NAMES[os],
       architecture: 'x86',
       bitness: '64',
