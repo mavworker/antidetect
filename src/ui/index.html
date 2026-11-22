@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AntiDetect Studio</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+  :root {
+    --bg: #0b0e13; --panel: #131820; --panel-2: #1a202a; --panel-3: #212836;
+    --border: #262e3b; --text: #e6edf3; --muted: #8b949e; --accent: #3b82f6; --accent-2: #2563eb;
+    --green: #3fb950; --red: #f85149; --yellow: #d29922; --violet: #8b5cf6;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13.5px/1.45 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--border); background: #0f131a; }
+  .logo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--violet)); display: grid; place-items: center; font-weight: 700; }
+  h1 { font-size: 15px; margin: 0; }
+  .sub { color: var(--muted); font-size: 11.5px; }
+  .spacer { flex: 1; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); padding: 7px 13px; cursor: pointer; transition: .12s; white-space: nowrap; }
+  button:hover { border-color: #3a4456; background: var(--panel-3); }
+  button.primary { background: var(--accent-2); border-color: var(--accent-2); }
+  button.primary:hover { background: var(--accent); }
+  button.go { background: #1f6f3a; border-color: #2a8048; }
+  button.go:hover { background: #238645; }
+  button.warnbtn { background: #3b2610; border-color: #6b441a; color: #f7c873; }
+  button.danger { color: var(--red); }
+  button.small { padding: 4px 10px; font-size: 12.5px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { width: 100%; font: inherit; background: #0b0e13; color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; }
+  input[type=checkbox] { width: auto; accent-color: var(--accent); }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  input[type=range] { padding: 0; }
+  textarea { resize: vertical; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+  .toolbar { display: flex; gap: 10px; padding: 14px 22px; align-items: center; }
+  .toolbar input { max-width: 300px; }
+  .toolbar select { max-width: 200px; }
+  main { flex: 1; overflow: auto; padding: 0 22px 30px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; background: #10151c; }
+  tr:last-child td { border-bottom: 0; }
+  tr:hover td { background: #161c25; }
+  td.actions { text-align: right; white-space: nowrap; }
+  td.actions button { margin-left: 4px; }
+  .name { font-weight: 600; }
+  .muted { color: var(--muted); }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 20px; font-size: 11.5px; background: var(--panel-3); border: 1px solid var(--border); margin-right: 4px; }
+  .tag.v { color: #93c5fd; border-color: #1e3a5f; background: #0f1e33; }
+  .tag.g { color: #c4b5fd; border-color: #3b2a63; background: #1b1430; }
+  .tag.c { color: #fcd34d; border-color: #5c4512; background: #261d08; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3d4655; margin-right: 6px; }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .empty { border: 1px dashed var(--border); border-radius: 12px; padding: 50px; text-align: center; color: var(--muted); }
+  footer { color: var(--muted); font-size: 11.5px; padding: 8px 22px; border-top: 1px solid var(--border); display: flex; gap: 18px; align-items: center; }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 0; width: min(1150px, 96vw); max-height: 94vh; }
+  dialog.medium { width: min(820px, 95vw); }
+  dialog::backdrop { background: rgba(0,0,0,.68); }
+  .dlg-head { display: flex; align-items: center; gap: 12px; padding: 15px 20px; border-bottom: 1px solid var(--border); }
+  .dlg-head h3 { margin: 0; font-size: 15px; }
+  .dlg-body { display: grid; grid-template-columns: 1fr 390px; min-height: 0; }
+  .dlg-single { padding: 16px 20px; overflow: auto; max-height: calc(94vh - 130px); }
+  .form { padding: 6px 20px 20px; overflow: auto; max-height: calc(94vh - 130px); }
+  .preview { border-left: 1px solid var(--border); background: #0f131a; padding: 16px 18px; overflow: auto; max-height: calc(94vh - 130px); }
+  .dlg-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--border); }
+  fieldset { border: 1px solid var(--border); border-radius: 10px; margin: 12px 0 0; padding: 6px 14px 14px; }
+  legend { color: var(--muted); font-size: 12px; padding: 0 6px; text-transform: uppercase; letter-spacing: .5px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 14px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 9px 0 4px; }
+  label.chk { display: inline-flex; align-items: center; gap: 7px; color: var(--text); cursor: pointer; margin-top: 8px; }
+  .hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > input { flex: 1; }
+  .ipbox { margin-top: 8px; font-size: 12px; background: #0b0e13; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: none; max-height: 160px; overflow: auto; }
+  .ipbox.show { display: block; }
+  .pv-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 0 0 8px; }
+  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 10px; font-size: 12px; margin-bottom: 14px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-word; }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px; }
+  .checks { list-style: none; padding: 0; margin: 0; font-size: 12px; }
+  .checks li { padding: 6px 0; border-bottom: 1px solid #1b212b; display: grid; grid-template-columns: 18px 1fr; gap: 6px; }
+  .checks li .d { grid-column: 2; color: var(--muted); font-size: 11.5px; }
+  .ok { color: var(--green); } .warn { color: var(--yellow); } .bad { color: var(--red); }
+  .score { font-size: 13px; padding: 8px 10px; border-radius: 8px; margin-bottom: 14px; border: 1px solid var(--border); }
+  .score.ok { background: #0f2417; border-color: #1f5130; }
+  .score.warn { background: #2a2108; border-color: #5a4512; }
+  .score.bad { background: #2c0f0f; border-color: #6b1d1d; }
+  pre.code { background: #0b0e13; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; font: 12px/1.45 Consolas, monospace; margin: 6px 0 14px; color: #c9d1d9; }
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 18px; opacity: 0; transition: .2s; pointer-events: none; z-index: 20; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.err { border-color: var(--red); color: #ffb4ae; }
+  .batch { display: none; } .creating .batch { display: block; }
+  .menu-wrap { position: relative; display: inline-block; }
+  .menu-pop { position: fixed; z-index: 50; min-width: 195px; background: var(--panel-2); border: 1px solid #343e4f; border-radius: 10px; padding: 5px; box-shadow: 0 12px 32px rgba(0,0,0,.55); display: none; }
+  .menu-pop.show { display: block; }
+  .menu-pop button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; font-size: 12.5px; }
+  .menu-pop button:hover { background: var(--panel-3); }
+  .menu-pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" style="background:none;padding:0"><img src="/favicon.svg" width="32" height="32" alt="A" style="display:block;border-radius:8px"></div>
+  <div>
+    <h1>AntiDetect Studio</h1>
+    <div class="sub">профили · прокси (TUN-bypass) · куки · API автоматизации · Chrome 150–157</div>
+  </div>
+  <div class="spacer"></div>
+  <button id="kernelsBtn">🧩 Ядра Chrome</button>
+  <button id="apiBtn">⚡ API для скриптов</button>
+  <button id="refresh">Обновить</button>
+  <button class="primary" id="new">+ Новый профиль / Пачка</button>
+</header>
+
+<div class="toolbar">
+  <input id="search" placeholder="Поиск по имени, прокси, заметкам…" autocomplete="off">
+  <select id="groupFilter"><option value="">Все группы</option></select>
+  <div class="spacer"></div>
+  <span class="muted" id="counts"></span>
+</div>
+
+<main><div id="list"></div></main>
+
+<footer>
+  <span id="browsersInfo"></span>
+  <span id="apiInfo" class="mono"></span>
+  <span class="spacer"></span>
+  <span id="dataInfo"></span>
+</footer>
+
+<!-- Profile Editor / Batch Creator -->
+<dialog id="dlg">
+  <form id="form" autocomplete="off">
+    <div class="dlg-head">
+      <h3 id="dlgTitle">Новый профиль</h3>
+      <div class="spacer"></div>
+      <span class="muted mono" id="dlgId"></span>
+    </div>
+    <div class="dlg-body">
+      <div class="form">
+        <fieldset>
+          <legend>Основное</legend>
+          <div class="grid2">
+            <div><label for="f-name">Имя (или префикс для пачки)</label><input id="f-name" required placeholder="Shop"></div>
+            <div><label for="f-group">Группа</label><input id="f-group" placeholder="например: Ферма RU" list="groups"></div>
+          </div>
+          <div class="batch">
+            <div class="grid2">
+              <div><label for="f-count">Сколько профилей создать</label><input id="f-count" type="number" min="1" max="200" value="1"></div>
+              <div><label>&nbsp;</label><div class="hint">Если ниже вставлен список из N прокси — автоматически создастся по профилю на каждый прокси.</div></div>
+            </div>
+          </div>
+          <div class="grid2">
+            <div><label for="f-start">Стартовая страница</label><input id="f-start" placeholder="https://www.google.com/"></div>
+            <div><label for="f-notes">Заметки</label><input id="f-notes" placeholder="логин, описание"></div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Сеть, прокси и гео (работает поверх VPN / TUN)</legend>
+          <label for="f-proxy">Одиночный прокси (поддерживает <code>ip:port:user:pass</code>, <code>user:pass@ip:port</code>, <code>http://</code>, <code>socks5://</code>)</label>
+          <div class="row">
+            <input id="f-proxy" placeholder="45.133.226.202:8000:fgV1Du:qDBmqW  или  socks5://user:pass@host:1080">
+            <button type="button" id="checkProxy">Проверить и подставить гео</button>
+          </div>
+          <div class="ipbox" id="ipbox"></div>
+
+          <div class="batch">
+            <label for="f-proxylist">Или вставьте список прокси (по одному на профиль, лишний текст из бота игнорируется)</label>
+            <textarea id="f-proxylist" rows="4" placeholder="✅ Покупка успешна. Ваши прокси:&#10;91.229.113.207:8000:KVb9e9:GVo3Dt&#10;45.133.226.202:8000:fgV1Du:qDBmqW&#10;45.133.226.21:8000:fgV1Du:qDBmqW"></textarea>
+            <div class="row" style="margin-top:6px">
+              <span class="hint" id="proxyListCount">Распознано прокси в списке: 0</span>
+              <div class="spacer"></div>
+              <button type="button" class="small" id="checkProxyList">Проверить весь список</button>
+            </div>
+            <label class="chk"><input type="checkbox" id="f-autogeo" checked> Автоматически проверить прокси и выставить таймзону/локаль/гео каждому профилю</label>
+          </div>
+
+          <div class="grid3">
+            <div><label for="f-locale">Локаль</label><input id="f-locale" value="ru-RU"></div>
+            <div><label for="f-tz">Таймзона</label><input id="f-tz" placeholder="auto" list="tzlist"></div>
+            <div>
+              <label for="f-webrtc">WebRTC</label>
+              <select id="f-webrtc">
+                <option value="spoof">подменять под IP прокси (рекомендуется)</option>
+                <option value="disable_udp">только запретить UDP</option>
+                <option value="off">полностью отключить</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid3">
+            <div><label for="f-lat">Широта</label><input id="f-lat" placeholder="—"></div>
+            <div><label for="f-lon">Долгота</label><input id="f-lon" placeholder="—"></div>
+            <div><label>&nbsp;</label><div class="hint">Подставляется автоматически при проверке прокси.</div></div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Браузер и версия</legend>
+          <div class="grid2">
+            <div>
+              <label for="f-chrome">Версия Chrome</label>
+              <select id="f-chrome"></select>
+              <div class="hint" id="chromeHint"></div>
+            </div>
+            <div>
+              <label for="f-browser">Движок</label>
+              <select id="f-browser"><option value="">авто (первый найденный)</option></select>
+            </div>
+          </div>
+          <div class="grid2">
+            <div>
+              <label for="f-archetype">Тип машины (шаблон)</label>
+              <select id="f-archetype"></select>
+            </div>
+            <div>
+              <label for="f-os">Платформа</label>
+              <select id="f-os">
+                <option value="auto">как в системе (рекомендуется)</option>
+                <option value="win">Windows</option>
+                <option value="mac">macOS</option>
+                <option value="linux">Linux</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Железо и отпечатки</legend>
+          <div class="grid3">
+            <div><label for="f-screen">Экран</label><input id="f-screen" placeholder="auto" list="screens"></div>
+            <div><label for="f-cores">Ядра CPU</label><select id="f-cores"><option value="auto">auto</option><option>2</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option><option>20</option><option>24</option></select></div>
+            <div><label for="f-mem">Память, ГБ</label><select id="f-mem"><option value="auto">auto</option><option>2</option><option>4</option><option>8</option></select></div>
+          </div>
+          <label for="f-webgl">Видеокарта (WebGL)</label>
+          <select id="f-webgl"></select>
+          <div class="grid2">
+            <div><label for="f-canvas">Шум Canvas: <span id="canvasVal"></span></label><input id="f-canvas" type="range" min="0" max="1" step="0.05" value="0.5"></div>
+            <div><label for="f-audio">Шум Audio: <span id="audioVal"></span></label><input id="f-audio" type="range" min="0" max="1" step="0.05" value="0.35"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="batch">
+          <legend>Куки (необязательно — зальются при создании)</legend>
+          <textarea id="f-cookies" rows="3" placeholder="Вставьте JSON куки или Netscape формат из логов — они сразу привяжутся к создаваемому профилю"></textarea>
+        </fieldset>
+      </div>
+
+      <div class="preview" id="preview">
+        <div class="muted">Предпросмотр появится после ввода…</div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="cancel">Отмена</button>
+      <button type="submit" class="primary" id="save">Создать</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Cookie Manager Modal -->
+<dialog id="cookieDlg" class="medium">
+  <div class="dlg-head">
+    <h3 id="cookieTitle">🍪 Куки профиля</h3>
+    <div class="spacer"></div>
+    <span id="cookieLiveBadge" class="tag"></span>
+  </div>
+  <div class="dlg-single">
+    <div class="row" style="margin-bottom:8px">
+      <span class="muted" id="cookieCountLabel">Загрузка…</span>
+      <div class="spacer"></div>
+      <button type="button" class="small" id="cookieViewJson">Формат JSON</button>
+      <button type="button" class="small" id="cookieViewNetscape">Формат Netscape</button>
+      <button type="button" class="small primary" id="cookieCopy">Скопировать</button>
+      <button type="button" class="small" id="cookieDownload">Скачать файл</button>
+      <button type="button" class="small danger" id="cookieClearAllBtn">Почистить все куки</button>
+    </div>
+    <textarea id="cookieExportBox" rows="7" readonly placeholder="В профиле пока нет сохранённых куков."></textarea>
+
+    <fieldset style="margin-top:16px">
+      <legend>Инжект (вставка) куков в профиль</legend>
+      <label for="cookieImportBox">Вставьте куки (JSON массив EditThisCookie/Cookie-Editor, Netscape из логов или <code>name=val; name2=val2</code>)</label>
+      <textarea id="cookieImportBox" rows="6" placeholder='[{"name":"session_id","value":"xyz","domain":".example.com","path":"/","secure":true}]  или строки Netscape через TAB'></textarea>
+      <div class="grid2" style="align-items:center">
+        <div>
+          <label for="cookieDefaultDomain">Домен по умолчанию (только для строки <code>a=1; b=2</code>)</label>
+          <input id="cookieDefaultDomain" placeholder=".example.com">
+        </div>
+        <div style="padding-top:14px">
+          <label class="chk"><input type="checkbox" id="cookieClear"> Очистить старые куки перед заливкой</label><br>
+          <label class="chk"><input type="checkbox" id="cookieReload" checked> Перезагрузить открытую вкладку</label>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end">
+        <button type="button" class="go" id="cookieInjectBtn">Заинжектить куки</button>
+      </div>
+    </fieldset>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" id="cookieClose">Закрыть</button>
+  </div>
+</dialog>
+
+<!-- Kernels Manager Modal -->
+<dialog id="kernelsDlg" class="medium">
+  <div class="dlg-head">
+    <h3>🧩 Менеджер ядер Chrome (150–157)</h3>
+    <div class="spacer"></div>
+    <span class="mono muted" id="kernelsDirLabel"></span>
+  </div>
+  <div class="dlg-single">
+    <div class="hint" style="margin-bottom:12px">
+      Скачайте реальные портативные ядра нужных версий Chrome — тогда профиль на Chrome 155 будет запускаться на настоящем движке 155 (100% совпадение по Kernel Detection, TLS и Web API, без подмены версии).
+    </div>
+    <div id="kernelsList"><div class="muted">Загрузка каталога ядер Google…</div></div>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" id="kernelsRefresh">Обновить</button>
+    <button type="button" id="kernelsClose">Закрыть</button>
+  </div>
+</dialog>
+
+<!-- Automation API Modal -->
+<dialog id="apiDlg" class="medium">
+  <div class="dlg-head">
+    <h3>⚡ API для подключения скриптов (Playwright / Puppeteer / Python / HTTP)</h3>
+    <div class="spacer"></div>
+    <span class="mono muted" id="apiBaseLabel"></span>
+  </div>
+  <div class="dlg-single">
+    <div class="hint" style="margin-bottom:10px">
+      Антидетект поднимает локальный REST API и CDP WebSocket-мост для каждого запущенного профиля. Ваши скрипты управляют браузером, а антидетект автоматически проксирует трафик и инжектит отпечаток во все новые вкладки.
+    </div>
+    <div class="pv-title">1. Подключение Playwright (Node.js)</div>
+    <pre class="code" id="codePlaywright"></pre>
+    <div class="pv-title">2. Подключение Python (requests + Playwright)</div>
+    <pre class="code" id="codePython"></pre>
+    <div class="pv-title">3. Прямое управление по HTTP (без Playwright/Puppeteer)</div>
+    <pre class="code" id="codeRest"></pre>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" id="apiClose">Закрыть</button>
+  </div>
+</dialog>
+
+<datalist id="groups"></datalist>
+<datalist id="screens">
+  <option>1920x1080</option><option>1536x864</option><option>2560x1440</option><option>1366x768</option><option>1920x1200</option><option>1440x900</option><option>1512x982</option><option>1728x1117</option>
+</datalist>
+<datalist id="tzlist">
+  <option>auto</option><option>Europe/Moscow</option><option>Europe/Berlin</option><option>Europe/London</option><option>Europe/Paris</option><option>Europe/Warsaw</option><option>Europe/Kyiv</option><option>Europe/Istanbul</option><option>America/New_York</option><option>America/Chicago</option><option>America/Los_Angeles</option><option>Asia/Dubai</option><option>Asia/Almaty</option><option>Asia/Tokyo</option><option>Asia/Singapore</option>
+</datalist>
+
+<div id="toast"></div>
+<div id="rowMenu" class="menu-pop">
+  <button type="button" data-menu="clear-cache">🧹 Очистить кэш</button>
+  <button type="button" data-menu="clear-cookies">🍪 Почистить куки</button>
+  <button type="button" data-menu="clear-tabs">🗂 Сбросить вкладки</button>
+  <hr>
+  <button type="button" data-menu="duplicate">📋 Дублировать профиль</button>
+  <button type="button" data-menu="open-folder">📂 Открыть папку</button>
+  <hr>
+  <button type="button" class="danger" data-menu="delete">🗑 Удалить профиль</button>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const maskProxy = (p) => (p ? String(p).replace(/:\/\/([^:@/]+):([^@/]+)@/, '://$1:***@') : 'прямой');
+
+let STATE = { profiles: [], browsers: [], meta: {}, apiBase: location.origin };
+let editing = null;
+let cookieProfile = null;
+let cookieData = { cookies: [], netscape: '', view: 'json' };
+
+let toastTimer;
+function toast(msg, isError) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = isError ? 'show err' : 'show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3600);
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+/** Client-side helper to normalize ip:port:user:pass on paste and count proxy lines. */
+function normalizeOneProxyClient(raw) {
+  raw = String(raw || '').trim();
+  if (!raw) return '';
+  let scheme = '';
+  const m = /^([a-z0-9+]+):\/\//i.exec(raw);
+  if (m) { scheme = m[1].toLowerCase(); raw = raw.slice(m[0].length).trim(); }
+  const parts = raw.split(':');
+  if (!raw.includes('@') && parts.length >= 4 && /^\d{2,5}$/.test(parts[1])) {
+    return `${scheme || 'http'}://${parts[2]}:${parts.slice(3).join(':')}@${parts[0]}:${parts[1]}`;
+  }
+  return (scheme ? `${scheme}://` : '') + raw;
+}
+
+function parseProxyLinesClient(text) {
+  const lines = String(text || '').split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+  const out = [];
+  for (const line of lines) {
+    if (line.startsWith('#') || line.startsWith('//')) continue;
+    for (const tok of line.split(/\s+/)) {
+      const cleaned = tok.replace(/^[,;|]+|[,;|]+$/g, '');
+      if (/(?:[a-z0-9.-]+\.[a-z0-9.-]+|localhost|\d+\.\d+\.\d+\.\d+):\d{2,5}/i.test(cleaned)) {
+        out.push(normalizeOneProxyClient(cleaned));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/* ------------------------------ list ------------------------------ */
+
+function versionLabel(p) {
+  const v = p.chromeVersion;
+  if (!v || v === 'auto') return `Chrome ${STATE.meta.nativeMajor ?? ''} (реальный)`;
+  return `Chrome ${v}`;
+}
+
+function archLabel(key) {
+  return (STATE.meta.archetypes || []).find((a) => a.key === key)?.label ?? 'авто';
+}
+
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const g = $('groupFilter').value;
+  const items = STATE.profiles.filter((p) =>
+    (!g || (p.group || '') === g) &&
+    (!q || [p.name, p.proxy, p.notes, p.group, p.id].some((s) => String(s ?? '').toLowerCase().includes(q))));
+  const list = $('list');
+  $('counts').textContent = `${items.length} из ${STATE.profiles.length} · запущено: ${STATE.profiles.filter((p) => p.running).length}`;
+  if (!STATE.profiles.length) {
+    list.innerHTML = '<div class="empty">Пока нет профилей.<br><br>Нажмите «+ Новый профиль / Пачка» справа сверху.</div>';
+    return;
+  }
+  const rows = items.map((p) => `
+    <tr data-id="${esc(p.id)}">
+      <td><span class="dot ${p.running ? 'on' : ''}"></span><span class="name">${esc(p.name)}</span>
+        ${p.group ? `<span class="tag g">${esc(p.group)}</span>` : ''}
+        <div class="muted mono">${esc(p.id)}${p.wsEndpoint ? ` · <span class="ok">CDP активен</span>` : ''}</div></td>
+      <td><span class="tag v">${esc(versionLabel(p))}</span></td>
+      <td>${esc(archLabel(p.archetype))}<div class="muted">${esc(p.os === 'auto' ? 'ОС как в системе' : p.os)}</div></td>
+      <td class="mono" title="${esc(p.proxy || '')}">${esc(maskProxy(p.proxy))}</td>
+      <td>${esc(p.locale)}<div class="muted">${esc(p.timezone || 'auto')}</div></td>
+      <td><button class="small" data-act="cookies">🍪 Куки (${esc(p.cookieCount ?? 0)})</button></td>
+      <td class="actions">
+        ${p.running
+          ? `<button class="small warnbtn" data-act="stop">Стоп</button>`
+          : `<button class="small go" data-act="launch">Запустить</button>`}
+        <button class="small" data-act="edit">Настроить</button>
+        <button class="small" data-act="menu" title="Управление профилем">⋮</button>
+      </td>
+    </tr>`).join('');
+  list.innerHTML = `<table>
+    <thead><tr><th>Профиль</th><th>Версия</th><th>Машина</th><th>Прокси</th><th>Локаль / TZ</th><th>Куки</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+$('list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = btn.closest('tr').dataset.id;
+  const p = STATE.profiles.find((x) => x.id === id);
+  if (!p) return;
+  if (btn.dataset.act === 'edit') return openEditor(p);
+  if (btn.dataset.act === 'cookies') return openCookies(p);
+  if (btn.dataset.act === 'menu') {
+    e.stopPropagation();
+    return openRowMenu(btn, p);
+  }
+  if (btn.dataset.act === 'launch') {
+    btn.disabled = true; btn.textContent = 'Запускаю…';
+    try {
+      await api('/api/launch', { id });
+      toast(`«${p.name}» запускается`);
+      setTimeout(load, 1800);
+    } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = 'Запустить'; }
+  }
+  if (btn.dataset.act === 'stop') {
+    btn.disabled = true; btn.textContent = 'Остановка…';
+    try {
+      await api('/api/stop', { id });
+      toast(`«${p.name}» остановлен, куки сохранены`);
+      setTimeout(load, 800);
+    } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = 'Стоп'; }
+  }
+  if (btn.dataset.act === 'delete') {
+    if (!confirm(`Удалить профиль «${p.name}» вместе с cookies и историей?`)) return;
+    try { await api('/api/delete', { id }); toast('Профиль удалён'); load(); }
+    catch (err) { toast(err.message, true); }
+  }
+});
+
+async function load() {
+  try {
+    STATE = await api('/api/state');
+    const groups = [...new Set(STATE.profiles.map((p) => p.group).filter(Boolean))].sort();
+    const gf = $('groupFilter'); const cur = gf.value;
+    gf.innerHTML = '<option value="">Все группы</option>' + groups.map((g) => `<option>${esc(g)}</option>`).join('');
+    gf.value = groups.includes(cur) ? cur : '';
+    $('groups').innerHTML = groups.map((g) => `<option>${esc(g)}</option>`).join('');
+    const instCount = (STATE.meta.installedMajors || []).length;
+    $('kernelsBtn').textContent = `🧩 Ядра Chrome (${instCount})`;
+    $('browsersInfo').textContent = STATE.browsers.length
+      ? 'Ядра: ' + (STATE.meta.installedMajors || []).map((k) => `${k.major} (${k.source === 'system' ? 'сист.' : 'скачано'})`).join(' · ')
+      : 'Chromium-браузер не найден — скачайте ядро в «🧩 Ядра Chrome»';
+    $('apiInfo').textContent = `API: ${STATE.apiBase || location.origin}/api/v1`;
+    $('dataInfo').textContent = 'Данные: ' + (STATE.meta.dataRoot || '');
+    render();
+  } catch (err) { toast(err.message, true); }
+}
+
+/* ----------------------------- editor ----------------------------- */
+
+function fillSelects() {
+  const m = STATE.meta;
+  const nat = m.nativeMajor;
+  const installedSet = new Set((m.installedMajors || []).map((k) => k.major));
+  const majors = [...(m.chromeMajors || [])].reverse();
+  $('f-chrome').innerHTML =
+    `<option value="auto">как у системного (${nat ?? '?'}) — реальное ядро</option>` +
+    `<option value="fleet">распределение по установленным ядрам (${installedSet.size} шт.)</option>` +
+    majors.map((v) => {
+      if (installedSet.has(v)) {
+        return `<option value="${v}">Chrome ${v} ✓ реальное ядро</option>`;
+      }
+      const gap = nat - v;
+      const mark = v > nat ? ' ↓ скачать ядро' : gap > 2 ? ` ↓ не скачано (разрыв ${gap})` : ' ↓ не скачано';
+      return `<option value="${v}">Chrome ${v}${mark}</option>`;
+    }).join('');
+  $('f-archetype').innerHTML = (m.archetypes || []).map((a) => `<option value="${esc(a.key)}">${esc(a.label)}</option>`).join('');
+  $('f-webgl').innerHTML = '<option value="auto">авто (по шаблону/seed)</option><option value="native">реальная (не подменять)</option>' +
+    (m.gpus || []).map((g) => `<option value="${esc(g.key)}">[${g.os}] ${esc(g.label)}</option>`).join('');
+  $('f-browser').innerHTML = '<option value="">авто (первый найденный)</option>' +
+    [...new Set(STATE.browsers.map((b) => b.channel))].map((c) => `<option value="${c}">${c}</option>`).join('');
+}
+
+function setVal(id, v) { $(id).value = v ?? ''; }
+
+function openEditor(p) {
+  editing = p || null;
+  fillSelects();
+  $('form').reset();
+  $('dlg').classList.toggle('creating', !p);
+  $('dlgTitle').textContent = p ? `Профиль «${p.name}»` : 'Новый профиль / Массовое создание';
+  $('dlgId').textContent = p ? `${p.id} · seed ${p.seed}` : '';
+  $('save').textContent = p ? 'Сохранить' : 'Создать';
+  $('ipbox').className = 'ipbox';
+  $('proxyListCount').textContent = 'Распознано прокси в списке: 0';
+  const d = p || {};
+  setVal('f-name', d.name || (p ? '' : 'Profile'));
+  setVal('f-group', d.group);
+  setVal('f-start', d.startUrl);
+  setVal('f-notes', d.notes);
+  setVal('f-count', 1);
+  setVal('f-proxylist', '');
+  setVal('f-cookies', '');
+  $('f-autogeo').checked = true;
+  $('f-chrome').value = d.chromeVersion != null ? String(d.chromeVersion) : 'auto';
+  if (!$('f-chrome').value) $('f-chrome').value = 'auto';
+  $('f-webrtc').value = d.webrtc && d.webrtc !== 'proxy' ? d.webrtc : 'spoof';
+  $('f-webrtc').dataset.publicIp = d.publicIp || '';
+  $('f-browser').value = d.browser?.channel || '';
+  $('f-archetype').value = d.archetype || 'auto';
+  $('f-os').value = d.os || 'auto';
+  setVal('f-proxy', d.proxy);
+  setVal('f-locale', d.locale || 'ru-RU');
+  setVal('f-tz', d.timezone && d.timezone !== 'auto' ? d.timezone : '');
+  setVal('f-lat', d.geo?.latitude);
+  setVal('f-lon', d.geo?.longitude);
+  setVal('f-screen', d.screen && d.screen !== 'auto' ? d.screen : '');
+  $('f-cores').value = String(d.hardware?.cores ?? 'auto');
+  $('f-mem').value = String(d.hardware?.memory ?? 'auto');
+  $('f-webgl').value = d.webgl || 'auto';
+  $('f-canvas').value = d.canvas?.noise ?? 0.5;
+  $('f-audio').value = d.audio?.noise ?? 0.35;
+  $('dlg').showModal();
+  $('f-name').focus();
+  schedulePreview();
+}
+
+// Auto-normalize ip:port:user:pass when pasting into the single proxy field
+$('f-proxy').addEventListener('blur', () => {
+  const v = $('f-proxy').value.trim();
+  if (v) $('f-proxy').value = normalizeOneProxyClient(v);
+});
+
+$('f-proxylist').addEventListener('input', () => {
+  const parsed = parseProxyLinesClient($('f-proxylist').value);
+  $('proxyListCount').textContent = parsed.length
+    ? `Распознано прокси в списке: ${parsed.length} (будет создано ${Math.max(parsed.length, Number($('f-count').value) || 1)} профилей)`
+    : 'Распознано прокси в списке: 0';
+  if (parsed.length > 0 && Number($('f-count').value) <= 1) {
+    $('f-count').value = parsed.length;
+  }
+});
+
+function collect() {
+  return {
+    name: $('f-name').value.trim(),
+    group: $('f-group').value.trim(),
+    startUrl: $('f-start').value.trim(),
+    notes: $('f-notes').value.trim(),
+    count: Number($('f-count').value) || 1,
+    chromeVersion: $('f-chrome').value,
+    browserChannel: $('f-browser').value,
+    archetype: $('f-archetype').value,
+    os: $('f-os').value,
+    proxy: $('f-proxy').value.trim() || null,
+    proxyList: $('f-proxylist').value.trim() || null,
+    autoGeo: $('f-autogeo').checked,
+    cookies: $('f-cookies').value.trim() || null,
+    locale: $('f-locale').value.trim() || 'ru-RU',
+    timezone: $('f-tz').value.trim() || 'auto',
+    webrtc: $('f-webrtc').value || 'spoof',
+    publicIp: $('f-webrtc').dataset.publicIp || null,
+    geo: { latitude: $('f-lat').value.trim(), longitude: $('f-lon').value.trim() },
+    screen: $('f-screen').value.trim() || 'auto',
+    hardware: { cores: $('f-cores').value, memory: $('f-mem').value },
+    webgl: $('f-webgl').value,
+    canvasNoise: Number($('f-canvas').value),
+    audioNoise: Number($('f-audio').value),
+  };
+}
+
+let pvTimer;
+function schedulePreview() {
+  $('canvasVal').textContent = $('f-canvas').value;
+  $('audioVal').textContent = $('f-audio').value;
+  const nat = STATE.meta.nativeMajor; const v = $('f-chrome').value;
+  $('chromeHint').textContent = v === 'fleet'
+    ? 'Каждому профилю версия выпадет как в реальном трафике (~52% последняя, ~26% предыдущая и т.д.).'
+    : v === 'auto' ? 'Отдаётся реальная версия движка — самый безопасный вариант.'
+    : (nat - Number(v) > 2 ? 'Разрыв > 2 мажоров: новые API движка видны скриптам.' : 'Близко к движку — подмена правдоподобна.');
+  clearTimeout(pvTimer);
+  pvTimer = setTimeout(updatePreview, 250);
+}
+
+async function updatePreview() {
+  const body = collect();
+  if (editing) body.id = editing.id;
+  try {
+    const r = await api('/api/preview', body);
+    const s = r.summary;
+    const cls = s.critical ? 'bad' : s.warnings ? 'warn' : 'ok';
+    const verdict = s.critical ? `Критичных проблем: ${s.critical}` : s.warnings ? `Предупреждений: ${s.warnings}` : 'Отпечаток согласован';
+    $('preview').innerHTML = `
+      <div class="pv-title">Что увидит сайт${body.chromeVersion === 'fleet' ? ' (пример)' : ''}</div>
+      <div class="score ${cls}">${verdict}</div>
+      <dl class="kv">
+        <dt>User-Agent</dt><dd class="mono">${esc(r.ua)}</dd>
+        <dt>Sec-CH-UA</dt><dd class="mono">${esc(r.brands.map((b) => `"${b.brand}";v="${b.version}"`).join(', '))}</dd>
+        <dt>Версия</dt><dd class="mono">${esc(r.fullVersion)}</dd>
+        <dt>Платформа</dt><dd>${esc(r.platform)} · ${esc(r.platformVersion)}</dd>
+        <dt>Экран</dt><dd>${esc(r.screen)} (доступно ${esc(r.avail)}), окно ${esc(r.window)}</dd>
+        <dt>CPU / RAM</dt><dd>${esc(r.cores)} ядер · ${esc(r.memory)} ГБ</dd>
+        <dt>GPU</dt><dd>${esc(r.gpu)}</dd>
+        <dt>Языки</dt><dd>${esc(r.languages.join(', '))}</dd>
+        <dt>Таймзона</dt><dd>${esc(r.timezone)}</dd>
+        <dt>Гео</dt><dd>${r.geo ? esc(`${r.geo.latitude}, ${r.geo.longitude}`) : 'не подменяется'}</dd>
+      </dl>
+      <div class="pv-title">Проверки согласованности</div>
+      <ul class="checks">${r.checks.map((c) => `
+        <li><span class="${c.ok ? 'ok' : c.severity === 'critical' ? 'bad' : 'warn'}">${c.ok ? '✓' : c.severity === 'critical' ? '✗' : '!'}</span>
+        <span>${esc(c.name)}</span>${c.ok ? '' : `<span class="d">${esc(c.detail)}</span>`}</li>`).join('')}
+      </ul>`;
+  } catch (err) {
+    $('preview').innerHTML = `<div class="bad">${esc(err.message)}</div>`;
+  }
+}
+
+$('form').addEventListener('input', schedulePreview);
+$('form').addEventListener('change', schedulePreview);
+
+$('checkProxy').addEventListener('click', async () => {
+  const btn = $('checkProxy');
+  btn.disabled = true; btn.textContent = 'Проверяю…';
+  const box = $('ipbox');
+  try {
+    const raw = $('f-proxy').value.trim();
+    const r = await api('/api/check-proxy', { proxy: raw || null });
+    if (r.normalizedProxy && raw) $('f-proxy').value = r.normalizedProxy;
+    const flags = r.flags ? Object.entries(r.flags).filter(([, v]) => v).map(([k]) => k) : [];
+    box.innerHTML = `<span class="ok">✓ Живой (${esc((r.protocol || 'direct').toUpperCase())})</span> · <b>${esc(r.ip)}</b> · ${esc([r.country, r.city].filter(Boolean).join(', ') || '—')} · ${esc(r.isp || '')}
+      · ${esc(r.latencyMs)} мс ${flags.length ? `<span class="warn"> · флаги: ${esc(flags.join(', '))}</span>` : ''}`;
+    box.className = 'ipbox show';
+    if (r.ip) $('f-webrtc').dataset.publicIp = r.ip;
+    if (r.timezone) $('f-tz').value = r.timezone;
+    if (r.suggestedLocale) $('f-locale').value = r.suggestedLocale;
+    if (r.latitude != null) { $('f-lat').value = r.latitude; $('f-lon').value = r.longitude; }
+    toast('Прокси работает! Таймзона, локаль и гео подставлены под IP');
+    schedulePreview();
+  } catch (err) {
+    box.innerHTML = `<span class="bad">Прокси не отвечает: ${esc(err.message)}</span>`;
+    box.className = 'ipbox show';
+  } finally { btn.disabled = false; btn.textContent = 'Проверить и подставить гео'; }
+});
+
+$('checkProxyList').addEventListener('click', async () => {
+  const raw = $('f-proxylist').value.trim();
+  if (!raw) return toast('Сначала вставьте список прокси', true);
+  const btn = $('checkProxyList');
+  btn.disabled = true; btn.textContent = 'Проверяю список…';
+  const box = $('ipbox');
+  try {
+    const r = await api('/api/check-proxy', { proxy: raw });
+    const rows = (r.results || []).map((item) =>
+      item.ok
+        ? `<div><span class="ok">✓</span> <span class="mono">${esc(maskProxy(item.normalizedProxy || item.input))}</span> → <b>${esc(item.ip)}</b> (${esc(item.countryCode || '—')}, ${esc(item.city || '')}, ${esc(item.latencyMs)} мс)</div>`
+        : `<div><span class="bad">✗</span> <span class="mono">${esc(maskProxy(item.input))}</span> → <span class="bad">${esc(item.error)}</span></div>`
+    ).join('');
+    const okCount = (r.results || []).filter((x) => x.ok).length;
+    box.innerHTML = `<div style="margin-bottom:4px"><b>Проверено: ${okCount} из ${(r.results || []).length} рабочих</b></div>${rows}`;
+    box.className = 'ipbox show';
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Проверить весь список';
+  }
+});
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = collect();
+  const saveBtn = $('save');
+  saveBtn.disabled = true;
+  saveBtn.textContent = editing ? 'Сохраняю…' : 'Создаю профили…';
+  try {
+    if (editing) {
+      await api('/api/update', { id: editing.id, ...body });
+      toast('Сохранено');
+    } else {
+      const r = await api('/api/profiles', body);
+      toast(r.profiles.length > 1 ? `Создано профилей: ${r.profiles.length}` : 'Профиль создан');
+    }
+    $('dlg').close();
+    load();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = editing ? 'Сохранить' : 'Создать';
+  }
+});
+
+$('cancel').addEventListener('click', () => $('dlg').close());
+$('new').addEventListener('click', () => openEditor(null));
+$('refresh').addEventListener('click', load);
+$('search').addEventListener('input', render);
+$('groupFilter').addEventListener('change', render);
+
+/* ----------------------------- row action menu ----------------------------- */
+
+let menuProfile = null;
+const rowMenu = $('rowMenu');
+
+function openRowMenu(anchorBtn, profile) {
+  menuProfile = profile;
+  const r = anchorBtn.getBoundingClientRect();
+  rowMenu.classList.add('show');
+  const menuW = rowMenu.offsetWidth || 195;
+  const menuH = rowMenu.offsetHeight || 220;
+  const left = Math.min(window.innerWidth - menuW - 10, Math.max(10, r.right - menuW));
+  const top = r.bottom + 6 + menuH > window.innerHeight ? Math.max(10, r.top - menuH - 6) : r.bottom + 6;
+  rowMenu.style.left = left + 'px';
+  rowMenu.style.top = top + 'px';
+  const delBtn = rowMenu.querySelector('[data-menu="delete"]');
+  if (delBtn) delBtn.disabled = Boolean(profile.running);
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#rowMenu') && !e.target.closest('button[data-act="menu"]')) {
+    rowMenu.classList.remove('show');
+  }
+});
+
+rowMenu.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-menu]');
+  if (!btn || !menuProfile) return;
+  const act = btn.dataset.menu;
+  const p = menuProfile;
+  rowMenu.classList.remove('show');
+  try {
+    if (act === 'clear-cache') {
+      const r = await api('/api/clear-cache', { id: p.id });
+      toast(`Кэш «${p.name}» очищен (удалено папок: ${r.removed})`);
+    } else if (act === 'clear-cookies') {
+      if (!confirm(`Почистить все куки профиля «${p.name}»?`)) return;
+      await api('/api/clear-cookies', { id: p.id });
+      toast(`Куки «${p.name}» очищены`);
+      load();
+    } else if (act === 'clear-tabs') {
+      await api('/api/clear-tabs', { id: p.id });
+      toast(`Сохранённые вкладки «${p.name}» сброшены`);
+    } else if (act === 'duplicate') {
+      const r = await api('/api/duplicate', { id: p.id });
+      toast(`Создана копия «${r.profile.name}»`);
+      load();
+    } else if (act === 'open-folder') {
+      await api('/api/open-folder', { id: p.id });
+    } else if (act === 'delete') {
+      if (!confirm(`Удалить профиль «${p.name}» вместе с cookies и историей?`)) return;
+      await api('/api/delete', { id: p.id });
+      toast('Профиль удалён');
+      load();
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+/* ----------------------------- cookies modal ----------------------------- */
+
+async function openCookies(p) {
+  cookieProfile = p;
+  $('cookieTitle').textContent = `🍪 Куки профиля «${p.name}»`;
+  $('cookieImportBox').value = '';
+  $('cookieExportBox').value = 'Загрузка…';
+  $('cookieDlg').showModal();
+  await refreshCookiesView();
+}
+
+async function refreshCookiesView() {
+  if (!cookieProfile) return;
+  try {
+    const r = await api(`/api/cookies?id=${encodeURIComponent(cookieProfile.id)}`);
+    cookieData.cookies = r.cookies || [];
+    cookieData.netscape = r.netscape || '';
+    $('cookieLiveBadge').textContent = r.live ? '🟢 Живой браузер (CDP)' : '⚪ Офлайн-хранилище профиля';
+    $('cookieCountLabel').textContent = `Всего куков: ${cookieData.cookies.length}`;
+    renderCookieExportBox();
+  } catch (err) {
+    $('cookieExportBox').value = `Ошибка: ${err.message}`;
+  }
+}
+
+function renderCookieExportBox() {
+  if (!cookieData.cookies.length) {
+    $('cookieExportBox').value = '';
+    return;
+  }
+  $('cookieExportBox').value = cookieData.view === 'netscape'
+    ? cookieData.netscape
+    : JSON.stringify(cookieData.cookies, null, 2);
+}
+
+$('cookieViewJson').addEventListener('click', () => { cookieData.view = 'json'; renderCookieExportBox(); });
+$('cookieViewNetscape').addEventListener('click', () => { cookieData.view = 'netscape'; renderCookieExportBox(); });
+
+$('cookieCopy').addEventListener('click', async () => {
+  const val = $('cookieExportBox').value;
+  if (!val) return toast('Нет куков для копирования', true);
+  await navigator.clipboard.writeText(val);
+  toast(`Скопировано (${cookieData.view.toUpperCase()})`);
+});
+
+$('cookieDownload').addEventListener('click', () => {
+  const val = $('cookieExportBox').value;
+  if (!val) return toast('Нет куков для скачивания', true);
+  const ext = cookieData.view === 'netscape' ? 'txt' : 'json';
+  const blob = new Blob([val], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${cookieProfile.name.replace(/[^a-z0-9а-яё_-]/gi, '_')}_cookies.${ext}`;
+  a.click();
+});
+
+$('cookieClearAllBtn').addEventListener('click', async () => {
+  if (!cookieProfile) return;
+  if (!confirm(`Почистить все куки профиля «${cookieProfile.name}»?`)) return;
+  try {
+    await api('/api/clear-cookies', { id: cookieProfile.id });
+    toast('Все куки очищены');
+    await refreshCookiesView();
+    load();
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+$('cookieInjectBtn').addEventListener('click', async () => {
+  const raw = $('cookieImportBox').value.trim();
+  if (!raw) return toast('Вставьте куки в поле', true);
+  const btn = $('cookieInjectBtn');
+  btn.disabled = true; btn.textContent = 'Инжект…';
+  try {
+    const r = await api('/api/cookies', {
+      id: cookieProfile.id,
+      cookies: raw,
+      defaultDomain: $('cookieDefaultDomain').value.trim(),
+      clear: $('cookieClear').checked,
+      reload: $('cookieReload').checked,
+    });
+    toast(r.live ? `Заинжекчено в живой браузер: ${r.count} куков` : `Сохранено ${r.count} куков (зальются при запуске)`);
+    $('cookieImportBox').value = '';
+    await refreshCookiesView();
+    load();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Заинжектить куки';
+  }
+});
+
+$('cookieClose').addEventListener('click', () => $('cookieDlg').close());
+
+/* ----------------------------- API modal ----------------------------- */
+
+$('apiBtn').addEventListener('click', () => {
+  const base = STATE.apiBase || location.origin;
+  const sampleId = STATE.profiles[0]?.id || 'Shop 1';
+  $('apiBaseLabel').textContent = base;
+  $('codePlaywright').textContent =
+`import { chromium } from 'playwright';
+
+// 1. Запускаем профиль и получаем CDP WebSocket endpoint
+const res = await fetch('${base}/api/v1/browser/start', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ id: '${sampleId}', url: 'https://ipwho.is/' })
+}).then(r => r.json());
+
+// 2. Подключаем Playwright к запущенному антидетект-профилю
+const browser = await chromium.connectOverCDP(res.wsEndpoint);
+const context = browser.contexts()[0];
+const page = context.pages()[0] || await context.newPage();
+await page.goto('https://example.com');
+console.log(await page.title());`;
+
+  $('codePython').textContent =
+`import requests
+from playwright.sync_api import sync_playwright
+
+API = "${base}/api/v1"
+
+# Залить куки в профиль (JSON или Netscape)
+requests.post(f"{API}/cookies", json={"id": "${sampleId}", "cookies": [{"name": "sid", "value": "123", "domain": ".example.com"}]})
+
+# Запустить браузер профиля
+start = requests.post(f"{API}/browser/start", json={"id": "${sampleId}"}).json()
+
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(start["wsEndpoint"])
+    page = browser.contexts[0].pages[0]
+    page.goto("https://ipwho.is/")
+    print(page.inner_text("body"))`;
+
+  $('codeRest').textContent =
+`# Список профилей:
+GET  ${base}/api/v1/profiles
+
+# Создать пачку профилей со списком прокси и авто-гео:
+POST ${base}/api/v1/profiles
+     {"name": "Acc", "proxyList": "91.229.113.207:8000:KVb9e9:GVo3Dt\\n45.133.226.202:8000:fgV1Du:qDBmqW", "autoGeo": true}
+
+# Запустить / остановить браузер:
+POST ${base}/api/v1/browser/start    {"id": "${sampleId}", "url": "https://google.com"}
+POST ${base}/api/v1/browser/stop     {"id": "${sampleId}"}
+
+# Выполнить JS или перейти по ссылке без Playwright:
+POST ${base}/api/v1/browser/navigate {"id": "${sampleId}", "url": "https://example.com"}
+POST ${base}/api/v1/browser/eval     {"id": "${sampleId}", "expression": "document.title"}
+
+# Выгрузить / залить куки:
+GET  ${base}/api/v1/cookies?id=${sampleId}&format=json
+GET  ${base}/api/v1/cookies?id=${sampleId}&format=netscape
+POST ${base}/api/v1/cookies          {"id": "${sampleId}", "cookies": "..."}`;
+
+  $('apiDlg').showModal();
+});
+
+$('apiClose').addEventListener('click', () => $('apiDlg').close());
+
+/* ----------------------------- Kernels modal ----------------------------- */
+
+let kernelsPollTimer = null;
+
+async function refreshKernels() {
+  try {
+    const r = await api('/api/kernels');
+    $('kernelsDirLabel').textContent = r.kernelsDir || '';
+    let anyDownloading = false;
+    const rows = (r.kernels || []).map((k) => {
+      if (k.downloading) anyDownloading = true;
+      let statusHtml = '<span class="muted">Не установлено</span>';
+      let actionHtml = `<button class="small primary" data-k-install="${k.major}">Скачать (~150 МБ)</button>`;
+
+      if (k.downloading && k.progress) {
+        const p = k.progress;
+        statusHtml = `<span class="warn">${esc(p.phase)} — ${p.percent}%${p.totalMB ? ` (${p.downloadedMB}/${p.totalMB} МБ)` : ''}</span>`;
+        actionHtml = `<button class="small" disabled>Загрузка…</button>`;
+      } else if (k.progress?.error) {
+        statusHtml = `<span class="bad">Ошибка: ${esc(k.progress.error)}</span>`;
+      } else if (k.installed) {
+        if (k.source === 'system') {
+          statusHtml = `<span class="ok">✓ Системный Chrome (${esc(k.installedVersion)})</span>`;
+          actionHtml = `<span class="muted">в системе</span>`;
+        } else if (k.kind === 'cft') {
+          statusHtml = `<span class="warn">⚠ Старое for Testing (${esc(k.installedVersion)})</span>`;
+          actionHtml = `<button class="small primary" data-k-install="${k.major}">Заменить на чистое</button> <button class="small danger" data-k-del="${k.major}">Удалить</button>`;
+        } else {
+          statusHtml = `<span class="ok">✓ Чистое ядро (${esc(k.installedVersion)})</span>`;
+          actionHtml = `<button class="small danger" data-k-del="${k.major}">Удалить</button>`;
+        }
+      }
+
+      return `<tr>
+        <td><b>Chrome ${k.major}</b></td>
+        <td class="mono muted">${esc(k.availableVersion || k.installedVersion || '—')}</td>
+        <td>${statusHtml}</td>
+        <td class="actions">${actionHtml}</td>
+      </tr>`;
+    }).join('');
+
+    $('kernelsList').innerHTML = (r.catalogError ? `<div class="warn" style="margin-bottom:8px">Каталог Google недоступен: ${esc(r.catalogError)}</div>` : '') +
+      `<table><thead><tr><th>Версия</th><th>Официальный билд</th><th>Статус</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+
+    clearTimeout(kernelsPollTimer);
+    if (anyDownloading && $('kernelsDlg').open) {
+      kernelsPollTimer = setTimeout(refreshKernels, 1000);
+    }
+  } catch (err) {
+    $('kernelsList').innerHTML = `<div class="bad">${esc(err.message)}</div>`;
+  }
+}
+
+$('kernelsBtn').addEventListener('click', () => {
+  $('kernelsDlg').showModal();
+  refreshKernels();
+});
+$('kernelsRefresh').addEventListener('click', refreshKernels);
+$('kernelsClose').addEventListener('click', () => {
+  clearTimeout(kernelsPollTimer);
+  $('kernelsDlg').close();
+  load();
+});
+$('kernelsList').addEventListener('click', async (e) => {
+  const instBtn = e.target.closest('button[data-k-install]');
+  if (instBtn) {
+    const major = Number(instBtn.dataset.kInstall);
+    instBtn.disabled = true;
+    try {
+      await api('/api/kernels/install', { major });
+      toast(`Начата загрузка ядра Chrome ${major}`);
+      refreshKernels();
+    } catch (err) { toast(err.message, true); instBtn.disabled = false; }
+    return;
+  }
+  const delBtn = e.target.closest('button[data-k-del]');
+  if (delBtn) {
+    const major = Number(delBtn.dataset.kDel);
+    if (!confirm(`Удалить локальное ядро Chrome ${major} с диска?`)) return;
+    try {
+      await api('/api/kernels/delete', { major });
+      toast(`Ядро Chrome ${major} удалено`);
+      refreshKernels();
+      load();
+    } catch (err) { toast(err.message, true); }
+  }
+});
+
+load();
+setInterval(() => { if (!$('dlg').open && !$('cookieDlg').open && !$('apiDlg').open && !$('kernelsDlg').open) load(); }, 5000);
+</script>
+</body>
+</html>

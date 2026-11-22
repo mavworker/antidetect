@@ -1,0 +1,9 @@
+node_modules/
+profiles/
+dist/
+.build/
+.dbg/
+api.json
+*.log
+*.exe
+*.zip

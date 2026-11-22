@@ -1,0 +1,27 @@
+{
+  "name": "antidetect-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chromium-based anti-detect browser: per-profile fingerprints, isolated cookies, proxy per profile. Zero runtime dependencies.",
+  "bin": {
+    "antidetect": "src/cli.mjs"
+  },
+  "scripts": {
+    "browsers": "node src/cli.mjs browsers",
+    "ui": "node src/cli.mjs ui",
+    "app": "node src/cli.mjs app",
+    "build:exe": "node scripts/build-exe.mjs",
+    "test": "node test/selftest.mjs",
+    "test:verbose": "node test/selftest.mjs --verbose",
+    "test:proxy": "node test/proxy-test.mjs",
+    "test:all": "node test/proxy-test.mjs && node test/selftest.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}
