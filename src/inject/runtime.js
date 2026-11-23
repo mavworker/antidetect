@@ -18,7 +18,25 @@
    * Native masking (stack-clean, no Proxy.apply frame leak)
    * ------------------------------------------------------------------ */
 
-  const fakeSource = new WeakMap();
+  const fakeSource = (() => {
+    try {
+      const sym = Symbol.for('__ad_fn_src');
+      const root = W.top || W;
+      let map = root.Reflect[sym];
+      if (!map) {
+        map = new WeakMap();
+        Object.defineProperty(root.Reflect, sym, {
+          value: map,
+          enumerable: false,
+          configurable: true,
+          writable: false,
+        });
+      }
+      return map;
+    } catch {
+      return new WeakMap();
+    }
+  })();
   const realToString = Function.prototype.toString;
 
   function stripOwnFrame(err, depth = 1) {
@@ -715,17 +733,39 @@
 
   try {
     const AB = W.AudioBuffer;
+    const OAC = W.OfflineAudioContext || W.webkitOfflineAudioContext;
     const audioStrength = CFG.audio?.noise ?? 0.35;
     if (AB && CFG.audio && CFG.audio.seed !== undefined && audioStrength > 0) {
       const origGetChannelData = AB.prototype.getChannelData;
       const origCopyFromChannel = AB.prototype.copyFromChannel;
+      const renderedBuffers = new WeakSet();
       const done = new WeakMap();
       const audioSeed = CFG.audio.seed >>> 0;
       const amp = 1e-7 * (0.35 + audioStrength) * 2;
 
+      if (OAC && typeof OAC.prototype.startRendering === 'function') {
+        const origStartRendering = OAC.prototype.startRendering;
+        replaceMethod(
+          OAC.prototype,
+          'startRendering',
+          function startRendering() {
+            const p = origStartRendering.apply(this, arguments);
+            if (p && typeof p.then === 'function') {
+              return p.then((buf) => {
+                if (buf && typeof buf === 'object') renderedBuffers.add(buf);
+                return buf;
+              });
+            }
+            return p;
+          },
+          'startRendering'
+        );
+      }
+
       const perturbChannel = (buf, channel) => {
         const arr = origGetChannelData.call(buf, channel);
         try {
+          if (!renderedBuffers.has(buf)) return arr;
           let seen = done.get(buf);
           if (!seen) {
             seen = new Set();

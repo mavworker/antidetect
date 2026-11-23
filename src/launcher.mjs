@@ -521,6 +521,18 @@ export async function launchProfile(inputProfile, opts = {}) {
         };
         await state.cdp.send('Emulation.setUserAgentOverride', params, sessionId);
       }
+      if (cfg.screen) {
+        await state.cdp
+          .send('Emulation.setDeviceMetricsOverride', {
+            width: 0,
+            height: 0,
+            deviceScaleFactor: 0,
+            mobile: false,
+            screenWidth: cfg.screen.width,
+            screenHeight: cfg.screen.height,
+          }, sessionId)
+          .catch(() => {});
+      }
       if (cfg.geo) {
         // Without this the Geolocation API reports the real position (Wi-Fi
         // based) the moment the user clicks "allow" — far from the proxy IP.

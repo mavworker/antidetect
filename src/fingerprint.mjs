@@ -399,7 +399,7 @@ export function materialize(profile, native) {
 
   // --- hardware
   const coresPool = archetype?.cores ?? [4, 8, 8, 12, 16];
-  const memoryPool = archetype?.memory ?? [8, 8, 8, 4];
+  const memoryPool = archetype?.memory ?? [8];
   const cores = typeof profile.hardware?.cores === 'number' ? profile.hardware.cores : pick(rng, coresPool);
   const memory = typeof profile.hardware?.memory === 'number' ? profile.hardware.memory : pick(rng, memoryPool);
 
