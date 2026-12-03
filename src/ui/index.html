@@ -111,6 +111,8 @@
     <div class="sub">профили · прокси (TUN-bypass) · куки · API автоматизации · Chrome 150–157</div>
   </div>
   <div class="spacer"></div>
+  <button id="syncBtn">👥 Команда</button>
+  <button id="syncNowBtn" style="display:none" title="Синхронизировать профили и куки">🔄</button>
   <button id="kernelsBtn">🧩 Ядра Chrome</button>
   <button id="apiBtn">⚡ API для скриптов</button>
   <button id="refresh">Обновить</button>
@@ -347,6 +349,78 @@
   </div>
 </dialog>
 
+<!-- Team Sync Modal -->
+<dialog id="syncDlg" class="medium">
+  <div class="dlg-head">
+    <h3>👥 Командная синхронизация профилей и куков</h3>
+    <div class="spacer"></div>
+    <span class="mono muted" id="syncServerLabel"></span>
+  </div>
+  <div class="dlg-single">
+    <div id="syncAuthView">
+      <div class="hint" style="margin-bottom:12px">
+        Войдите или зарегистрируйтесь, чтобы создать команду или вступить по инвайт-коду. Профили и куки синхронизируются <b>только</b> между участниками одной команды.
+      </div>
+      <div class="grid2">
+        <div>
+          <label for="syncUser">Логин</label>
+          <input id="syncUser" placeholder="например: alex" autocomplete="username">
+        </div>
+        <div>
+          <label for="syncPass">Пароль</label>
+          <input id="syncPass" type="password" placeholder="от 4 символов" autocomplete="current-password">
+        </div>
+      </div>
+      <label for="syncServerUrl">Сервер синхронизации (Москва-мост → Хельсинки)</label>
+      <input id="syncServerUrl" placeholder="https://179.253.146.58:8443">
+      <div class="row" style="margin-top:14px;justify-content:flex-end">
+        <button type="button" id="syncRegBtn">Зарегистрироваться</button>
+        <button type="button" class="primary" id="syncLoginBtn">Войти</button>
+      </div>
+    </div>
+
+    <div id="syncTeamView" style="display:none">
+      <div class="row" style="margin-bottom:12px;padding:10px 12px;background:#0f131a;border:1px solid var(--border);border-radius:10px">
+        <div>
+          <div>Аккаунт: <b id="syncWho"></b></div>
+          <div class="hint" id="syncLastInfo" style="margin-top:2px"></div>
+        </div>
+        <div class="spacer"></div>
+        <button type="button" class="small" id="syncRefreshTeamsBtn">Обновить</button>
+        <button type="button" class="small primary" id="syncModalNowBtn">🔄 Синхронизировать</button>
+        <button type="button" class="small danger" id="syncLogoutBtn">Выйти</button>
+      </div>
+
+      <fieldset>
+        <legend>Ваши команды</legend>
+        <div id="syncTeamsList" class="muted" style="padding:6px 0">Вы пока не состоите ни в одной команде.</div>
+      </fieldset>
+
+      <div class="grid2" style="margin-top:6px">
+        <fieldset>
+          <legend>Создать команду</legend>
+          <label for="syncNewTeamName">Название команды</label>
+          <div class="row">
+            <input id="syncNewTeamName" placeholder="например: Dream Team">
+            <button type="button" class="primary" id="syncCreateTeamBtn">Создать</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Вступить по коду</legend>
+          <label for="syncJoinCode">Инвайт-код</label>
+          <div class="row">
+            <input id="syncJoinCode" placeholder="AD-XXXX-XXXX" style="text-transform:uppercase">
+            <button type="button" class="go" id="syncJoinTeamBtn">Вступить</button>
+          </div>
+        </fieldset>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" id="syncClose">Закрыть</button>
+  </div>
+</dialog>
+
 <datalist id="groups"></datalist>
 <datalist id="screens">
   <option>1920x1080</option><option>1536x864</option><option>2560x1440</option><option>1366x768</option><option>1920x1200</option><option>1440x900</option><option>1512x982</option><option>1728x1117</option>
@@ -520,6 +594,7 @@ async function load() {
       : 'Chromium-браузер не найден — скачайте ядро в «🧩 Ядра Chrome»';
     $('apiInfo').textContent = `API: ${STATE.apiBase || location.origin}/api/v1`;
     $('dataInfo').textContent = 'Данные: ' + (STATE.meta.dataRoot || '');
+    updateSyncUi(STATE.sync);
     render();
   } catch (err) { toast(err.message, true); }
 }
@@ -1073,8 +1148,204 @@ $('kernelsList').addEventListener('click', async (e) => {
   }
 });
 
+/* ----------------------------- Team Sync modal ----------------------------- */
+
+function updateSyncUi(sync) {
+  const s = sync || STATE.sync || {};
+  const btn = $('syncBtn');
+  const nowBtn = $('syncNowBtn');
+  if (s.loggedIn && s.activeTeam) {
+    btn.textContent = `👥 ${s.user.username} · ${s.activeTeam.name}`;
+    nowBtn.style.display = '';
+  } else if (s.loggedIn) {
+    btn.textContent = `👤 ${s.user.username} (без команды)`;
+    nowBtn.style.display = 'none';
+  } else {
+    btn.textContent = '👥 Команда / Вход';
+    nowBtn.style.display = 'none';
+  }
+
+  $('syncServerLabel').textContent = s.serverUrl || '';
+  if (!$('syncServerUrl').value) $('syncServerUrl').value = s.serverUrl || '';
+  $('syncAuthView').style.display = s.loggedIn ? 'none' : '';
+  $('syncTeamView').style.display = s.loggedIn ? '' : 'none';
+
+  if (s.loggedIn) {
+    $('syncWho').textContent = s.user?.username || '';
+    const last = s.lastSyncAt ? `Последняя синхр.: ${new Date(s.lastSyncAt).toLocaleTimeString()}` : 'Ещё не синхронизировано';
+    $('syncLastInfo').innerHTML = s.lastError
+      ? `<span class="bad">Ошибка: ${esc(s.lastError)}</span>`
+      : `${esc(last)}${s.activeTeam ? ` · Активная команда: <b>${esc(s.activeTeam.name)}</b>` : ' · Выберите или создайте команду'}`;
+
+    const teams = s.teams || [];
+    if (!teams.length) {
+      $('syncTeamsList').innerHTML = '<div class="muted" style="padding:6px 0">Вы пока не состоите ни в одной команде. Создайте команду или вступите по коду ниже.</div>';
+    } else {
+      $('syncTeamsList').innerHTML = teams.map((t) => {
+        const active = t.id === s.activeTeamId;
+        const members = (t.members || []).map((m) => esc(m.username)).join(', ');
+        return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin:6px 0;border-radius:8px;border:1px solid ${active ? 'var(--accent)' : 'var(--border)'};background:${active ? '#0f1e33' : '#0b0e13'}">
+          <div style="flex:1">
+            <div><b>${esc(t.name)}</b> ${active ? '<span class="tag v">Активна</span>' : ''} <span class="tag">${t.role === 'owner' ? 'Владелец' : 'Участник'}</span></div>
+            <div class="hint">Участники (${t.memberCount}): ${members || '—'}</div>
+            <div class="hint">Инвайт-код: <code class="mono" style="color:var(--text)">${esc(t.inviteCode)}</code></div>
+          </div>
+          <button type="button" class="small" data-copy-code="${esc(t.inviteCode)}">Копировать код</button>
+          ${t.role === 'owner' ? `<button type="button" class="small" data-regen-team="${esc(t.id)}">Новый код</button>` : ''}
+          ${!active ? `<button type="button" class="small primary" data-select-team="${esc(t.id)}">Выбрать</button>` : ''}
+          <button type="button" class="small danger" data-leave-team="${esc(t.id)}">Выйти</button>
+        </div>`;
+      }).join('');
+    }
+  }
+}
+
+$('syncBtn').addEventListener('click', async () => {
+  updateSyncUi(STATE.sync);
+  $('syncDlg').showModal();
+  if (STATE.sync?.loggedIn) {
+    try {
+      const r = await api('/api/sync/refresh', {});
+      STATE.sync = r.sync;
+      updateSyncUi(r.sync);
+    } catch { /* ignore */ }
+  }
+});
+$('syncClose').addEventListener('click', () => $('syncDlg').close());
+
+async function runSyncNow(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/sync/now', {});
+    STATE.sync = r.sync;
+    updateSyncUi(r.sync);
+    const res = r.result || {};
+    toast(`Синхронизация: ↓${res.pulled ?? 0} ↑${res.pushed ?? 0}`);
+    await load();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+$('syncNowBtn').addEventListener('click', () => runSyncNow($('syncNowBtn')));
+$('syncModalNowBtn').addEventListener('click', () => runSyncNow($('syncModalNowBtn')));
+
+$('syncLoginBtn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/sync/login', {
+      username: $('syncUser').value.trim(),
+      password: $('syncPass').value,
+      serverUrl: $('syncServerUrl').value.trim(),
+    });
+    STATE.sync = r.sync;
+    updateSyncUi(r.sync);
+    toast(`Добро пожаловать, ${r.sync.user?.username}`);
+    await load();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('syncRegBtn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/sync/register', {
+      username: $('syncUser').value.trim(),
+      password: $('syncPass').value,
+      serverUrl: $('syncServerUrl').value.trim(),
+    });
+    STATE.sync = r.sync;
+    updateSyncUi(r.sync);
+    toast(`Аккаунт ${r.sync.user?.username} создан`);
+    await load();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('syncLogoutBtn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/sync/logout', {});
+    STATE.sync = r.sync;
+    updateSyncUi(r.sync);
+    toast('Вы вышли из аккаунта');
+    await load();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('syncRefreshTeamsBtn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/sync/refresh', {});
+    STATE.sync = r.sync;
+    updateSyncUi(r.sync);
+    toast('Список команд обновлён');
+  } catch (err) { toast(err.message, true); }
+});
+
+$('syncCreateTeamBtn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/sync/teams/create', { name: $('syncNewTeamName').value.trim() });
+    $('syncNewTeamName').value = '';
+    STATE.sync = r.sync;
+    updateSyncUi(r.sync);
+    toast(`Команда «${r.sync.activeTeam?.name}» создана`);
+    await load();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('syncJoinTeamBtn').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/sync/teams/join', { inviteCode: $('syncJoinCode').value.trim().toUpperCase() });
+    $('syncJoinCode').value = '';
+    STATE.sync = r.sync;
+    updateSyncUi(r.sync);
+    toast(`Вы вступили в «${r.sync.activeTeam?.name}»`);
+    await load();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('syncTeamsList').addEventListener('click', async (e) => {
+  const copyBtn = e.target.closest('button[data-copy-code]');
+  if (copyBtn) {
+    try {
+      await navigator.clipboard.writeText(copyBtn.dataset.copyCode);
+      toast('Инвайт-код скопирован');
+    } catch { toast(copyBtn.dataset.copyCode); }
+    return;
+  }
+  const selBtn = e.target.closest('button[data-select-team]');
+  if (selBtn) {
+    try {
+      const r = await api('/api/sync/teams/select', { teamId: selBtn.dataset.selectTeam });
+      STATE.sync = r.sync;
+      updateSyncUi(r.sync);
+      toast(`Активная команда: ${r.sync.activeTeam?.name}`);
+      await load();
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const regenBtn = e.target.closest('button[data-regen-team]');
+  if (regenBtn) {
+    try {
+      const r = await api('/api/sync/teams/regenerate-code', { teamId: regenBtn.dataset.regenTeam });
+      STATE.sync = r.sync;
+      updateSyncUi(r.sync);
+      toast('Инвайт-код обновлён');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const leaveBtn = e.target.closest('button[data-leave-team]');
+  if (leaveBtn) {
+    if (!confirm('Выйти из команды? Локальные файлы останутся на диске, но синхронизация с этой командой прекратится.')) return;
+    try {
+      const r = await api('/api/sync/teams/leave', { teamId: leaveBtn.dataset.leaveTeam });
+      STATE.sync = r.sync;
+      updateSyncUi(r.sync);
+      toast('Вы покинули команду');
+      await load();
+    } catch (err) { toast(err.message, true); }
+  }
+});
+
 load();
-setInterval(() => { if (!$('dlg').open && !$('cookieDlg').open && !$('apiDlg').open && !$('kernelsDlg').open) load(); }, 5000);
+setInterval(() => { if (!$('dlg').open && !$('cookieDlg').open && !$('apiDlg').open && !$('kernelsDlg').open && !$('syncDlg').open) load(); }, 5000);
 </script>
 </body>
 </html>

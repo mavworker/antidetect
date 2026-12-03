@@ -24,6 +24,26 @@ import { readStoredCookies, writeStoredCookies, parseCookiesInput, formatCookies
 import { getIndexHtml } from '../assets.mjs';
 import { selfSpawn, DATA_ROOT } from '../runtime-env.mjs';
 import { mulberry32, waitFor } from '../util.mjs';
+import {
+  getSyncStatus,
+  registerUser,
+  loginUser,
+  logoutUser,
+  refreshAccountInfo,
+  createTeam,
+  joinTeam,
+  leaveTeam,
+  regenerateTeamCode,
+  setActiveTeam,
+  markProfileDeleted,
+  syncNow,
+  startAutoSync,
+  stopAutoSync,
+} from '../sync.mjs';
+
+function triggerBackgroundSync() {
+  syncNow().catch(() => {});
+}
 
 export const DEFAULT_UI_PORT = Number(process.env.ANTIDETECT_PORT) || 37450;
 
@@ -399,6 +419,7 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
           apiBase: `http://127.0.0.1:${actualPort}`,
           profiles: listProfiles().map(publicProfile),
           browsers,
+          sync: getSyncStatus(),
           meta: {
             archetypes: Object.entries(ARCHETYPES).map(([key, a]) => ({ key, label: a.label, os: a.os ?? null })),
             chromeMajors: CHROME_MAJORS,
@@ -547,6 +568,7 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
           }
           created.push(publicProfile(prof));
         }
+        triggerBackgroundSync();
         json(res, 201, { ok: true, profiles: created });
         return;
       }
@@ -560,6 +582,7 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
           profile.chromeVersion = pickFleetMajor(mulberry32(profile.seed >>> 0), nativeMajor() ?? 157);
         }
         writeProfile(profile);
+        triggerBackgroundSync();
         json(res, 200, { ok: true, profile: publicProfile(profile) });
         return;
       }
@@ -607,6 +630,7 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
           clear: Boolean(body.clear),
           reload: Boolean(body.reload),
         });
+        if (!resInfo.live) triggerBackgroundSync();
         json(res, 200, { ok: true, id: profile.id, ...resInfo });
         return;
       }
@@ -639,7 +663,9 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
       if (req.method === 'POST' && (pathname === '/api/stop' || pathname === '/api/v1/browser/stop')) {
         const body = await readBody(req);
         const profile = resolveProfile(body.id);
-        json(res, 200, await stopProfileProcess(profile));
+        const stopped = await stopProfileProcess(profile);
+        triggerBackgroundSync();
+        json(res, 200, stopped);
         return;
       }
 
@@ -698,7 +724,9 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
       if (req.method === 'POST' && (pathname === '/api/clear-cookies' || pathname === '/api/v1/cookies/clear')) {
         const body = await readBody(req);
         const profile = resolveProfile(body.id);
-        json(res, 200, await clearProfileCookies(profile));
+        const cleared = await clearProfileCookies(profile);
+        triggerBackgroundSync();
+        json(res, 200, cleared);
         return;
       }
 
@@ -725,6 +753,7 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
         copy.lastLaunch = null;
         copy.name = newName;
         const created = createProfile(copy);
+        triggerBackgroundSync();
         json(res, 201, { ok: true, profile: publicProfile(created) });
         return;
       }
@@ -744,8 +773,64 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
         const body = await readBody(req);
         const profile = resolveProfile(body.id);
         if (isRunning(profile.id)) throw new Error('сначала закройте браузер этого профиля');
+        markProfileDeleted(profile.id);
         deleteProfile(profile.id);
+        triggerBackgroundSync();
         json(res, 200, { ok: true });
+        return;
+      }
+
+      // Team Sync API
+      if (req.method === 'GET' && pathname === '/api/sync/status') {
+        json(res, 200, { ok: true, sync: getSyncStatus() });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/register') {
+        const body = await readBody(req);
+        json(res, 201, { ok: true, sync: await registerUser(body) });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/login') {
+        const body = await readBody(req);
+        json(res, 200, { ok: true, sync: await loginUser(body) });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/logout') {
+        json(res, 200, { ok: true, sync: await logoutUser() });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/refresh') {
+        json(res, 200, { ok: true, sync: await refreshAccountInfo() });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/teams/create') {
+        const body = await readBody(req);
+        json(res, 201, { ok: true, sync: await createTeam(body) });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/teams/join') {
+        const body = await readBody(req);
+        json(res, 200, { ok: true, sync: await joinTeam(body) });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/teams/leave') {
+        const body = await readBody(req);
+        json(res, 200, { ok: true, sync: await leaveTeam(body) });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/teams/select') {
+        const body = await readBody(req);
+        json(res, 200, { ok: true, sync: await setActiveTeam(body) });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/teams/regenerate-code') {
+        const body = await readBody(req);
+        json(res, 200, { ok: true, sync: await regenerateTeamCode(body) });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/sync/now') {
+        const result = await syncNow();
+        json(res, 200, { ok: true, result, sync: getSyncStatus() });
         return;
       }
 
@@ -784,9 +869,14 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
     /* ignore */
   }
 
+  startAutoSync(15000);
+
   return {
     port: actualPort,
     url: serverUrl,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: () => {
+      stopAutoSync();
+      return new Promise((resolve) => server.close(resolve));
+    },
   };
 }

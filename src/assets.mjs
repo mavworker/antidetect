@@ -13,3 +13,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const getRuntimeJs = () => fs.readFileSync(path.join(HERE, 'inject', 'runtime.js'), 'utf8');
 export const getIndexHtml = () => fs.readFileSync(path.join(HERE, 'ui', 'index.html'), 'utf8');
+export const getSyncCaPem = () => {
+  const p = path.join(HERE, 'sync-ca.pem');
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+};

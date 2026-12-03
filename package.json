@@ -1,6 +1,6 @@
 {
   "name": "antidetect-studio",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Chromium-based anti-detect browser: per-profile fingerprints, isolated cookies, proxy per profile. Zero runtime dependencies.",
@@ -23,5 +23,8 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "postject": "^1.0.0-alpha.6"
+  },
+  "dependencies": {
+    "playwright": "^1.65.1"
   }
 }

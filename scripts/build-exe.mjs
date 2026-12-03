@@ -15,6 +15,8 @@ fs.mkdirSync(DIST_DIR, { recursive: true });
 
 const runtimeJs = fs.readFileSync(path.join(ROOT, 'src', 'inject', 'runtime.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'index.html'), 'utf8');
+const syncCaPath = path.join(ROOT, 'src', 'sync-ca.pem');
+const syncCaPem = fs.existsSync(syncCaPath) ? fs.readFileSync(syncCaPath, 'utf8') : null;
 
 const inlineAssetsPlugin = {
   name: 'inline-assets',
@@ -23,6 +25,7 @@ const inlineAssetsPlugin = {
       contents: `
         export const getRuntimeJs = () => ${JSON.stringify(runtimeJs)};
         export const getIndexHtml = () => ${JSON.stringify(indexHtml)};
+        export const getSyncCaPem = () => ${JSON.stringify(syncCaPem)};
       `,
       loader: 'js',
     }));
