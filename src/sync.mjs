@@ -550,3 +550,44 @@ export function stopAutoSync() {
     autoSyncTimer = null;
   }
 }
+
+export async function pushClientLog({ profileId = null, profileName = null, kind = 'launcher', content = '' } = {}) {
+  const s = readState();
+  if (!s.token || !content || !String(content).trim()) return { skipped: true };
+  return requestJson(s.serverUrl || DEFAULT_SYNC_URL, 'POST', '/api/logs/push', {
+    token: s.token,
+    timeoutMs: 4000,
+    body: {
+      teamId: s.activeTeamId || null,
+      profileId,
+      profileName,
+      kind,
+      content: String(content).slice(-32768),
+    },
+  });
+}
+
+export async function uploadProfileLogs(profile) {
+  if (!profile?.id) return;
+  const s = readState();
+  if (!s.token) return;
+  const dir = profileDir(profile.id);
+  const parts = [];
+  for (const name of ['launcher.log', 'browser.log']) {
+    const f = path.join(dir, name);
+    if (!fs.existsSync(f)) continue;
+    try {
+      const txt = fs.readFileSync(f, 'utf8');
+      if (txt.trim()) parts.push(`=== ${name} ===\n${txt.slice(-12000)}`);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (!parts.length) return;
+  await pushClientLog({
+    profileId: profile.id,
+    profileName: profile.name || profile.id,
+    kind: 'session',
+    content: parts.join('\n\n'),
+  });
+}

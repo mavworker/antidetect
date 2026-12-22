@@ -93,6 +93,12 @@ function applyFields(profile, body) {
   if (body.proxy !== undefined) {
     profile.proxy = body.proxy ? normalizeProxyInput(body.proxy) : null;
   }
+  if (body.bypassProxy !== undefined) {
+    profile.bypassProxy = body.bypassProxy ? normalizeProxyInput(body.bypassProxy) : null;
+  }
+  if (body.bypassDomains !== undefined) {
+    profile.bypassDomains = body.bypassDomains ? String(body.bypassDomains).trim() : null;
+  }
   if (body.chromeVersion !== undefined) {
     const v = String(body.chromeVersion).trim();
     profile.chromeVersion = v === '' ? 'auto' : /^\d+$/.test(v) ? Number(v) : v;
@@ -831,6 +837,20 @@ export async function startUiServer({ port = DEFAULT_UI_PORT, host = '127.0.0.1'
       if (req.method === 'POST' && pathname === '/api/sync/now') {
         const result = await syncNow();
         json(res, 200, { ok: true, result, sync: getSyncStatus() });
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/bypass/apply-all') {
+        const body = await readBody(req);
+        const bypassProxy = body.bypassProxy ? normalizeProxyInput(body.bypassProxy) : null;
+        const bypassDomains = body.bypassDomains ? String(body.bypassDomains).trim() : null;
+        const all = listProfiles();
+        for (const p of all) {
+          p.bypassProxy = bypassProxy;
+          p.bypassDomains = bypassProxy ? bypassDomains : null;
+          writeProfile(p);
+        }
+        triggerBackgroundSync();
+        json(res, 200, { ok: true, count: all.length, bypassProxy, bypassDomains });
         return;
       }
 

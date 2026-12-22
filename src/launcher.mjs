@@ -12,6 +12,7 @@ import { acquireLock, userDataDir, seedFor, runtimePath } from './profiles.mjs';
 import { readStoredCookies, writeStoredCookies, toCdpCookie } from './cookies.mjs';
 import { hostNativeSnapshot } from './host.mjs';
 import { setWindowAppUserModelId } from './taskbar.mjs';
+import { uploadProfileLogs } from './sync.mjs';
 
 const PROBE = `(async () => {
   const out = { };
@@ -77,7 +78,13 @@ function buildArgs({ profile, bridgeUrl, locale, headless, windowSize, transport
   if (headless) args.push('--headless=new', '--mute-audio');
   if (bridgeUrl) {
     // QUIC is UDP and bypasses HTTP proxies; only disable it when proxying.
-    args.push('--disable-quic', `--proxy-server=${bridgeUrl}`);
+    // Also block local DNS resolution so Chrome fails closed instead of leaking
+    // DNS or falling back to a direct connection.
+    args.push(
+      '--disable-quic',
+      `--proxy-server=${bridgeUrl}`,
+      '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1'
+    );
   } else {
     args.push('--no-proxy-server');
   }
@@ -96,7 +103,44 @@ function buildArgs({ profile, bridgeUrl, locale, headless, windowSize, transport
  *     WAFs (Qrator/Servicepipe/Cloudflare) flag immediately with 403/CAPTCHA.
  *   - `webrtc.ip_handling_policy`: stops direct UDP STUN leaks into TUN VPNs.
  */
-function applyProfilePreferences(userDataDirPath, { languages, blockNonProxiedUdp, profileName }) {
+function findProxyExtensions(defDir, prefs) {
+  const found = new Set();
+  const extSettings = prefs?.extensions?.settings;
+  if (extSettings && typeof extSettings === 'object') {
+    for (const [id, info] of Object.entries(extSettings)) {
+      const perms = info?.manifest?.permissions;
+      if (Array.isArray(perms) && perms.includes('proxy')) {
+        found.add(id);
+      }
+    }
+  }
+  const extDir = path.join(defDir, 'Extensions');
+  if (fs.existsSync(extDir)) {
+    try {
+      for (const id of fs.readdirSync(extDir)) {
+        const idDir = path.join(extDir, id);
+        if (!fs.statSync(idDir).isDirectory()) continue;
+        for (const ver of fs.readdirSync(idDir)) {
+          const mf = path.join(idDir, ver, 'manifest.json');
+          if (!fs.existsSync(mf)) continue;
+          try {
+            const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
+            if (Array.isArray(m.permissions) && m.permissions.includes('proxy')) {
+              found.add(id);
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return [...found];
+}
+
+function applyProfilePreferences(userDataDirPath, { languages, blockNonProxiedUdp, profileName, log }) {
   try {
     const defDir = path.join(userDataDirPath, 'Default');
     fs.mkdirSync(defDir, { recursive: true });
@@ -126,11 +170,31 @@ function applyProfilePreferences(userDataDirPath, { languages, blockNonProxiedUd
       };
     }
     if (blockNonProxiedUdp) {
+      // Clear any leftover proxy overrides (e.g. from VPN extensions) so
+      // `--proxy-server` is never overridden by stale Preferences.
+      delete prefs.proxy;
+      const proxyExts = findProxyExtensions(defDir, prefs);
+      if (proxyExts.length > 0) {
+        prefs.extensions = prefs.extensions || {};
+        prefs.extensions.settings = prefs.extensions.settings || {};
+        for (const id of proxyExts) {
+          prefs.extensions.settings[id] = {
+            ...(prefs.extensions.settings[id] || {}),
+            state: 0,
+            disable_reasons: 1,
+          };
+          log?.(`proxy     disabled conflicting proxy/VPN extension ${id}`);
+        }
+      }
       prefs.webrtc = {
         ...(prefs.webrtc || {}),
         ip_handling_policy: 'disable_non_proxied_udp',
         multiple_routes_enabled: false,
         nonproxied_udp_enabled: false,
+      };
+      prefs.dns_over_https = {
+        ...(prefs.dns_over_https || {}),
+        mode: 'off',
       };
     }
     fs.writeFileSync(prefFile, JSON.stringify(prefs), 'utf8');
@@ -284,13 +348,23 @@ export async function launchProfile(inputProfile, opts = {}) {
     } catch {
       /* ignore */
     }
+    if (opts.verbose) {
+      await Promise.race([uploadProfileLogs(profile).catch(() => {}), sleep(2000)]);
+    }
     unlock();
   };
 
   try {
     if (profile.proxy && profile.proxy !== 'none' && profile.proxy !== 'direct') {
-      state.bridge = await startBridge(profile.proxy, { onError: (err) => log(`proxy   ${err.message}`) });
+      state.bridge = await startBridge(profile.proxy, {
+        onError: (err) => log(`proxy   ${err.message}`),
+        bypassProxy: profile.bypassProxy || null,
+        bypassDomains: profile.bypassDomains || null,
+      });
       log(`proxy     ${state.bridge.upstream.label} -> 127.0.0.1:${state.bridge.port}`);
+      if (state.bridge.bypass) {
+        log(`bypass    ${state.bridge.bypass.upstream.label} for ${state.bridge.bypass.domains.join(', ')}`);
+      }
       // Use saved public IP, or fall back to the proxy's IPv4 host so WebRTC
       // spoofing immediately aligns with the proxy exit IP.
       if (!profile.publicIp && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(state.bridge.upstream.host)) {
@@ -303,6 +377,7 @@ export async function launchProfile(inputProfile, opts = {}) {
       languages: prefLanguages,
       blockNonProxiedUdp: Boolean(state.bridge),
       profileName: profile.name,
+      log,
     });
 
     // The launch window must already fit inside the claimed monitor, because

@@ -5,7 +5,7 @@ import { mulberry32, pick, randInt, normalizeLocale, fnv32 } from './util.mjs';
  * too old to be plausible on a working machine or newer than this build knows
  * how to describe.
  */
-export const CHROME_MAJORS = [150, 151, 152, 153, 154, 155, 156, 157];
+export const CHROME_MAJORS = [150, 151, 152, 153, 154, 155, 156, 157, 158, 159];
 
 /**
  * Real-world share of a Chrome major relative to the newest stable release.
@@ -315,6 +315,8 @@ const CHROME_STABLE_BUILDS = {
   155: '155.0.8059.84',
   156: '156.0.8078.80',
   157: '157.0.8103.78',
+  158: '158.0.8129.64',
+  159: '159.0.8154.113',
 };
 
 /**

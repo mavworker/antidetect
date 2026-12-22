@@ -508,7 +508,28 @@ function wire(client, upstreamSocket, leftover, stats) {
   upstreamSocket.on('close', () => { try { client.destroy(); } catch { /* ignore */ } });
 }
 
-async function handleClient(client, upstream, stats) {
+export const DEFAULT_BYPASS_DOMAINS = [
+  'steamcommunity.com',
+  'steampowered.com',
+  'steamstatic.com',
+];
+
+export function parseBypassDomains(input) {
+  if (!input) return [...DEFAULT_BYPASS_DOMAINS];
+  const raw = Array.isArray(input) ? input : String(input).split(/[\s,;]+/);
+  const list = raw
+    .map((s) => String(s).trim().toLowerCase().replace(/^\*\./, '').replace(/^\.+/, ''))
+    .filter(Boolean);
+  return list.length ? [...new Set(list)] : [...DEFAULT_BYPASS_DOMAINS];
+}
+
+function matchesBypassDomain(hostname, domains) {
+  if (!hostname || !domains?.length) return false;
+  const h = String(hostname).trim().toLowerCase().replace(/\.+$/, '');
+  return domains.some((d) => h === d || h.endsWith(`.${d}`));
+}
+
+async function handleClient(client, upstream, stats, bypass = null) {
   client.setNoDelay(true);
   const reader = new SocketReader(client);
   const head = await reader.readUntil('\r\n\r\n', 65536);
@@ -524,9 +545,10 @@ async function handleClient(client, upstream, stats) {
 
   if (method.toUpperCase() === 'CONNECT') {
     const [host, port] = splitHostPort(target);
+    const chosen = bypass && matchesBypassDomain(host, bypass.domains) ? bypass.upstream : upstream;
     stats.tunnels++;
-    const { socket, leftover: rest } = await openTunnel(upstream, host, port);
-    upstream.protocolLocked = true;
+    const { socket, leftover: rest } = await openTunnel(chosen, host, port);
+    chosen.protocolLocked = true;
     client.write('HTTP/1.1 200 Connection Established\r\nProxy-Agent: ad-bridge\r\n\r\n');
     wire(client, socket, Buffer.concat([leftover, rest ?? Buffer.alloc(0)]), stats);
     return;
@@ -536,16 +558,17 @@ async function handleClient(client, upstream, stats) {
   // upstream is SOCKS, keep absolute-form when it is an HTTP proxy.
   const url = new URL(target);
   const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
-  const { socket, leftover: rest } = await openForward(upstream, url.hostname, port);
+  const chosen = bypass && matchesBypassDomain(url.hostname, bypass.domains) ? bypass.upstream : upstream;
+  const { socket, leftover: rest } = await openForward(chosen, url.hostname, port);
 
   const outHeaders = Object.assign({}, headers);
   delete outHeaders['proxy-authorization'];
   delete outHeaders['proxy-connection'];
   outHeaders.connection = 'close';
-  if (upstream.protocol !== 'socks5' && upstream.auth) {
-    outHeaders['proxy-authorization'] = basicAuth(upstream.auth);
+  if (chosen.protocol !== 'socks5' && chosen.auth) {
+    outHeaders['proxy-authorization'] = basicAuth(chosen.auth);
   }
-  const requestTarget = upstream.protocol === 'socks5' ? `${url.pathname}${url.search}` || '/' : target;
+  const requestTarget = chosen.protocol === 'socks5' ? `${url.pathname}${url.search}` || '/' : target;
   const headOut = `${method} ${requestTarget} ${version}\r\n${serializeHeaders(outHeaders)}\r\n\r\n`;
   socket.write(headOut);
   if (leftover.length) socket.write(leftover);
@@ -562,13 +585,16 @@ async function handleClient(client, upstream, stats) {
   client.on('close', () => socket.destroy());
 }
 
-export async function startBridge(proxyInput, { onError } = {}) {
+export async function startBridge(proxyInput, { onError, bypassProxy = null, bypassDomains = null } = {}) {
   const upstream = parseProxy(proxyInput);
   if (!upstream) throw new Error('startBridge requires a proxy URL');
 
+  const bypassUpstream = bypassProxy && bypassProxy !== 'none' && bypassProxy !== 'direct' ? parseProxy(bypassProxy) : null;
+  const bypass = bypassUpstream ? { upstream: bypassUpstream, domains: parseBypassDomains(bypassDomains) } : null;
+
   const stats = { tunnels: 0, requests: 0, bytesUp: 0, bytesDown: 0, errors: 0 };
   const server = net.createServer((client) => {
-    handleClient(client, upstream, stats).catch((err) => {
+    handleClient(client, upstream, stats, bypass).catch((err) => {
       stats.errors++;
       onError?.(err);
       try {
@@ -592,6 +618,7 @@ export async function startBridge(proxyInput, { onError } = {}) {
     port,
     url: `http://127.0.0.1:${port}`,
     upstream,
+    bypass,
     stats,
     close() {
       return new Promise((resolve) => server.close(resolve));

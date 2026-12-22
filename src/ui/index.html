@@ -111,6 +111,7 @@
     <div class="sub">профили · прокси (TUN-bypass) · куки · API автоматизации · Chrome 150–157</div>
   </div>
   <div class="spacer"></div>
+  <button id="bypassBtn" title="Настроить зарубежный прокси для Steam сразу на все профили">🌐 Обход Steam</button>
   <button id="syncBtn">👥 Команда</button>
   <button id="syncNowBtn" style="display:none" title="Синхронизировать профили и куки">🔄</button>
   <button id="kernelsBtn">🧩 Ядра Chrome</button>
@@ -171,6 +172,17 @@
             <button type="button" id="checkProxy">Проверить и подставить гео</button>
           </div>
           <div class="ipbox" id="ipbox"></div>
+          <div class="grid2">
+            <div>
+              <label for="f-bypass-proxy">Прокси для Steam / обхода (опц.)</label>
+              <input id="f-bypass-proxy" placeholder="socks5://user:pass@host:port (зарубежный)">
+              <div class="hint">Только для указанных доменов; весь остальной трафик идёт через основной прокси.</div>
+            </div>
+            <div>
+              <label for="f-bypass-domains">Домены для обхода (через запятую)</label>
+              <input id="f-bypass-domains" placeholder="steamcommunity.com, steampowered.com, steamstatic.com">
+            </div>
+          </div>
 
           <div class="batch">
             <label for="f-proxylist">Или вставьте список прокси (по одному на профиль, лишний текст из бота игнорируется)</label>
@@ -421,6 +433,32 @@
   </div>
 </dialog>
 
+<!-- Global Steam / Domain Bypass Modal -->
+<dialog id="bypassDlg" class="medium">
+  <div class="dlg-head">
+    <h3>🌐 Зарубежный прокси для Steam и заблокированных доменов</h3>
+  </div>
+  <div class="dlg-single">
+    <div class="hint" style="margin-bottom:12px">
+      Укажите зарубежный прокси (HTTP или SOCKS5). Все домены из списка ниже пойдут через него, а все остальные сайты останутся на основном РФ-прокси каждого профиля. Настройки применятся ко всем профилям и синхронизируются с командой.
+    </div>
+    <label for="gb-proxy">Зарубежный прокси (<code>ip:port:user:pass</code>, <code>http://...</code> или <code>socks5://...</code>)</label>
+    <div class="row">
+      <input id="gb-proxy" placeholder="socks5://user:pass@host:1080  или  ip:port:user:pass">
+      <button type="button" id="gb-check">Проверить</button>
+    </div>
+    <div class="ipbox" id="gb-ipbox"></div>
+    <label for="gb-domains">Домены для обхода (через запятую)</label>
+    <input id="gb-domains" value="steamcommunity.com, steampowered.com, steamstatic.com">
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="danger" id="gb-clear">Отключить у всех</button>
+    <div class="spacer"></div>
+    <button type="button" id="gb-close">Отмена</button>
+    <button type="button" class="primary" id="gb-apply">Применить ко всем профилям</button>
+  </div>
+</dialog>
+
 <datalist id="groups"></datalist>
 <datalist id="screens">
   <option>1920x1080</option><option>1536x864</option><option>2560x1440</option><option>1366x768</option><option>1920x1200</option><option>1440x900</option><option>1512x982</option><option>1728x1117</option>
@@ -653,6 +691,8 @@ function openEditor(p) {
   $('f-archetype').value = d.archetype || 'auto';
   $('f-os').value = d.os || 'auto';
   setVal('f-proxy', d.proxy);
+  setVal('f-bypass-proxy', d.bypassProxy);
+  setVal('f-bypass-domains', d.bypassDomains);
   setVal('f-locale', d.locale || 'ru-RU');
   setVal('f-tz', d.timezone && d.timezone !== 'auto' ? d.timezone : '');
   setVal('f-lat', d.geo?.latitude);
@@ -672,6 +712,10 @@ function openEditor(p) {
 $('f-proxy').addEventListener('blur', () => {
   const v = $('f-proxy').value.trim();
   if (v) $('f-proxy').value = normalizeOneProxyClient(v);
+});
+$('f-bypass-proxy').addEventListener('blur', () => {
+  const v = $('f-bypass-proxy').value.trim();
+  if (v) $('f-bypass-proxy').value = normalizeOneProxyClient(v);
 });
 
 $('f-proxylist').addEventListener('input', () => {
@@ -696,6 +740,8 @@ function collect() {
     archetype: $('f-archetype').value,
     os: $('f-os').value,
     proxy: $('f-proxy').value.trim() || null,
+    bypassProxy: $('f-bypass-proxy').value.trim() || null,
+    bypassDomains: $('f-bypass-domains').value.trim() || null,
     proxyList: $('f-proxylist').value.trim() || null,
     autoGeo: $('f-autogeo').checked,
     cookies: $('f-cookies').value.trim() || null,
@@ -1344,8 +1390,57 @@ $('syncTeamsList').addEventListener('click', async (e) => {
   }
 });
 
+/* ----------------------------- Global Bypass modal ----------------------------- */
+
+$('bypassBtn').addEventListener('click', () => {
+  const withBypass = (STATE.profiles || []).find((p) => p.bypassProxy);
+  $('gb-proxy').value = withBypass?.bypassProxy || '';
+  $('gb-domains').value = withBypass?.bypassDomains || 'steamcommunity.com, steampowered.com, steamstatic.com';
+  $('gb-ipbox').className = 'ipbox';
+  $('bypassDlg').showModal();
+});
+$('gb-close').addEventListener('click', () => $('bypassDlg').close());
+$('gb-proxy').addEventListener('blur', () => {
+  const v = $('gb-proxy').value.trim();
+  if (v) $('gb-proxy').value = normalizeOneProxyClient(v);
+});
+$('gb-check').addEventListener('click', async () => {
+  const px = normalizeOneProxyClient($('gb-proxy').value.trim());
+  if (!px) return toast('Введите прокси', true);
+  $('gb-proxy').value = px;
+  const box = $('gb-ipbox');
+  box.className = 'ipbox show';
+  box.textContent = 'Проверяю…';
+  try {
+    const r = await api('/api/check-proxy', { proxy: px });
+    box.innerHTML = `<span class="ok">✓ ${esc(r.ip)}</span> · ${esc(r.country || '')} ${esc(r.city || '')} (${r.latencyMs} мс)`;
+  } catch (err) {
+    box.innerHTML = `<span class="bad">✗ ${esc(err.message)}</span>`;
+  }
+});
+$('gb-apply').addEventListener('click', async () => {
+  const px = normalizeOneProxyClient($('gb-proxy').value.trim());
+  if (!px) return toast('Укажите зарубежный прокси', true);
+  const domains = $('gb-domains').value.trim() || 'steamcommunity.com, steampowered.com, steamstatic.com';
+  try {
+    const r = await api('/api/bypass/apply-all', { bypassProxy: px, bypassDomains: domains });
+    $('bypassDlg').close();
+    toast(`Обход Steam включён для ${r.count} профилей`);
+    await load();
+  } catch (err) { toast(err.message, true); }
+});
+$('gb-clear').addEventListener('click', async () => {
+  if (!confirm('Отключить прокси обхода у всех профилей?')) return;
+  try {
+    const r = await api('/api/bypass/apply-all', { bypassProxy: null, bypassDomains: null });
+    $('bypassDlg').close();
+    toast(`Обход отключён у ${r.count} профилей`);
+    await load();
+  } catch (err) { toast(err.message, true); }
+});
+
 load();
-setInterval(() => { if (!$('dlg').open && !$('cookieDlg').open && !$('apiDlg').open && !$('kernelsDlg').open && !$('syncDlg').open) load(); }, 5000);
+setInterval(() => { if (!$('dlg').open && !$('cookieDlg').open && !$('apiDlg').open && !$('kernelsDlg').open && !$('syncDlg').open && !$('bypassDlg').open) load(); }, 5000);
 </script>
 </body>
 </html>
